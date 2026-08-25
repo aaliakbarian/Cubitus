@@ -1,0 +1,25 @@
+<!-- ******************************************************************************
+ *
+ * Pentaho
+ *
+ * Copyright (C) 2001 - 2026 by Pentaho Canada Inc. : http://www.pentaho.com
+ *
+ * Use of this software is governed by the Business Source License included
+ * in the LICENSE.TXT file.
+ *
+ * Change Date: 2030-06-15
+ ******************************************************************************* -->
+
+<project name="mondrian-standalone" basedir=".">
+  <import file="build.xml"/>
+
+  <target name="define-tasks">
+    <taskdef name="xomgen" classname="org.eigenbase.xom.XOMGenTask">
+      <classpath path="${classpath}"/>
+    </taskdef>
+
+    <taskdef name="resgen" classname="org.eigenbase.resgen.ResourceGenTask">
+      <classpath path="${classpath}"/>
+    </taskdef>
+  </target>
+</project>
