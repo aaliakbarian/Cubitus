@@ -277,7 +277,7 @@
                 <resource>
                   <directory>${project.basedir}/..</directory>
                   <includes>
-                    <include>LICENSE.html</include>
+                    <include>LICENSE.TXT</include>
                   </includes>
                 </resource>
               </resources>
