@@ -46,7 +46,7 @@ The generated Mondrian parser extends `java_cup.runtime.lr_parser`. The four CUP
 
 ## Application Architecture
 
-The `server` module produces a WAR, deployed as Tomcat's `ROOT.war`, with two servlets:
+The `server` module produces a normal WAR build artifact. The image build expands that WAR and installs it as Tomcat's `webapps/ROOT/` application, with two servlets:
 
 | Endpoint | Component | Purpose |
 | --- | --- | --- |
@@ -216,7 +216,8 @@ The Dockerfile copies only root build metadata, the license/readme material requ
 The runtime stage:
 
 - removes Tomcat default/example applications and `webapps.dist`;
-- copies only the completed server WAR as `webapps/ROOT.war`;
+- copies only the build-time-expanded server application into `webapps/ROOT/`;
+- does not retain `ROOT.war` in the runtime image;
 - copies Cubitus and CUP notices into `/opt/cubitus/licenses/`;
 - creates an empty `/opt/cubitus/config` mount point;
 - uses `catalina.sh run` as the foreground PID 1 execution path;
@@ -231,19 +232,23 @@ The following are non-writable by that identity:
 - Tomcat `bin/`;
 - Tomcat `lib/`;
 - Tomcat `conf/`;
-- `ROOT.war` itself;
+- Tomcat `webapps/`;
+- the deployed `webapps/ROOT/` tree;
+- application `WEB-INF/classes/`;
+- application `WEB-INF/lib/`;
 - `/opt/cubitus/licenses/`;
 - the unmounted `/opt/cubitus/config/` directory;
 - external configuration and secret mounts.
 
 Tomcat receives writes only where demonstrated necessary:
 
-- `webapps/`, because this milestone retains Tomcat WAR expansion;
 - `work/`;
 - `temp/`;
 - `logs/`, if Tomcat requires internal write access.
 
-The writable `webapps/` directory means expanded deployment files are not claimed to be immutable. The source `ROOT.war` file itself remains non-writable by the runtime UID.
+The WAR is expanded in the Maven builder stage using JDK tooling, then copied into the runtime stage as an already-exploded application. Tomcat performs no runtime WAR unpacking. The deployed application and its containing `webapps/` directory are owned by root and readable/executable, but not writable, by UID 10001.
+
+The source WAR is not needed after expansion and is omitted from the runtime image. If a later provenance requirement retains it, it must live outside every runtime-writable directory and remain non-writable by UID 10001.
 
 Application and normal Tomcat operational logs must be visible on container stdout/stderr through `docker compose logs`. Persistent in-container log files are not an operational dependency.
 
@@ -346,7 +351,7 @@ It then verifies:
 1. the container process runs as UID 10001, not UID 0;
 2. Java reports version 17;
 3. Tomcat reports version 10.1.59;
-4. Tomcat starts and `ROOT.war` deploys;
+4. Tomcat starts and serves the build-time-expanded `webapps/ROOT/` application;
 5. health initializes before guarded XMLA;
 6. `GET /health` returns HTTP 200, the declared content type, and exact body `OK`;
 7. unconfigured `POST /xmla` returns HTTP 503, the declared content type, and the fixed nonsecret message;
@@ -354,8 +359,11 @@ It then verifies:
 9. operational logs are visible through `docker compose logs`;
 10. Maven, JavaCC, CUP generators, source trees, Workbench, assemblies, demos, Pentaho Server, and client artifacts are absent;
 11. exactly the approved CUP runtime subset and required license notices are present;
-12. immutable and writable paths match the filesystem policy;
-13. default configuration paths and optional mounts behave correctly.
+12. the runtime image contains the expanded application and no retained WAR artifact;
+13. `webapps/`, `webapps/ROOT/`, `WEB-INF/classes/`, and `WEB-INF/lib/` are non-writable by UID 10001;
+14. `work/`, `temp/`, and `logs/` when required remain functional and writable by UID 10001;
+15. immutable and writable paths otherwise match the filesystem policy;
+16. default configuration paths and optional mounts behave correctly.
 
 Compose secret permissions are tested using an ephemeral host file outside the repository and a temporary Compose override. From the running container under UID 10001, the file must be readable and not writable. The probe is not named or used as `datasources.xml` and is not passed to the servlet.
 
