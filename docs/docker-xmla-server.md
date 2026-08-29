@@ -54,9 +54,12 @@ The server uses the first nonblank datasource path in this precedence order:
 2. Environment variable `CUBITUS_DATASOURCES`
 3. Default path `/opt/cubitus/config/datasources.xml`
 
-The selected value is a filesystem path to a readable regular file. The server
-normalizes that path and converts it to a file URI before passing it to
-Mondrian.
+The first nonblank value selects a filesystem path regardless of whether that
+path is available. For configured operation, the selected path must identify a
+readable regular file; otherwise, the XMLA endpoint stays in degraded mode. An
+unreadable higher-precedence value does not fall through to a lower-precedence
+value or the default. The server normalizes an available selected path and
+converts it to a file URI before passing it to Mondrian.
 
 The image contains no datasource or catalog configuration. Keep operator-owned
 files outside the repository and Docker build context, and mount them read-only
