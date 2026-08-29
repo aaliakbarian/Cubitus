@@ -108,14 +108,19 @@ public class DatasourceConfigResolverTest {
     }
 
     @Test
-    public void productionPredicateRejectsMissingPath() {
-        Path missing = Paths.get("/tmp", "missing-datasources.xml");
-        DatasourceConfigResolver.Resolution result = new DatasourceConfigResolver(
-            () -> missing.toString(), () -> null,
-            DatasourceConfigResolver.DEFAULT_PATH,
-            DatasourceConfigResolver::isReadableRegularFile).resolve();
+    public void productionPredicateRejectsMissingPath() throws IOException {
+        Path directory = Files.createTempDirectory("datasources");
+        Path missing = directory.resolve("datasources.xml");
+        try {
+            DatasourceConfigResolver.Resolution result = new DatasourceConfigResolver(
+                () -> missing.toString(), () -> null,
+                DatasourceConfigResolver.DEFAULT_PATH,
+                DatasourceConfigResolver::isReadableRegularFile).resolve();
 
-        assertFalse(result.available());
+            assertFalse(result.available());
+        } finally {
+            Files.deleteIfExists(directory);
+        }
     }
 
     @Test
