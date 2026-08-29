@@ -4,4 +4,22 @@
     xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
     version="6.0">
   <display-name>Cubitus XMLA Server</display-name>
+  <servlet>
+    <servlet-name>HealthServlet</servlet-name>
+    <servlet-class>org.cubitus.server.HealthServlet</servlet-class>
+    <load-on-startup>1</load-on-startup>
+  </servlet>
+  <servlet>
+    <servlet-name>GuardedMondrianXmlaServlet</servlet-name>
+    <servlet-class>org.cubitus.server.GuardedMondrianXmlaServlet</servlet-class>
+    <load-on-startup>2</load-on-startup>
+  </servlet>
+  <servlet-mapping>
+    <servlet-name>HealthServlet</servlet-name>
+    <url-pattern>/health</url-pattern>
+  </servlet-mapping>
+  <servlet-mapping>
+    <servlet-name>GuardedMondrianXmlaServlet</servlet-name>
+    <url-pattern>/xmla</url-pattern>
+  </servlet-mapping>
 </web-app>
