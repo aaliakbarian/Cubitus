@@ -62,9 +62,13 @@
     <maven-jar-plugin.version>3.4.2</maven-jar-plugin.version>
     <maven-antrun-plugin.version>3.0.0</maven-antrun-plugin.version>
     <build-helper-maven-plugin.version>3.6.1</build-helper-maven-plugin.version>
+    <maven-war-plugin.version>3.5.1</maven-war-plugin.version>
+    <maven-dependency-plugin.version>3.11.0</maven-dependency-plugin.version>
+    <junit4.version>4.13.2</junit4.version>
   </properties>
   <modules>
     <module>mondrian</module>
+    <module>server</module>
   </modules>
 
 </project>
