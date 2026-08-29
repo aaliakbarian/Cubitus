@@ -1,0 +1,15 @@
+.git/
+.vscode/
+.agents/
+.codex/
+**/target/
+**/src/generated/
+workbench/
+assemblies/
+demo/
+.env
+.env.*
+**/datasources.xml
+secrets/
+.secrets/
+local-config/
