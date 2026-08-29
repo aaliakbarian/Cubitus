@@ -1,0 +1,236 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+project="cubitus-acceptance-$$-$RANDOM"
+tmp=$(mktemp -d)
+override="$tmp/compose.secret.yaml"
+
+cleanup() {
+  compose_files=(-f compose.yaml)
+  if test -f "$override"; then
+    compose_files+=(-f "$override")
+  fi
+  docker compose -p "$project" "${compose_files[@]}" down \
+    --volumes --remove-orphans >/dev/null 2>&1 || true
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then
+  exec 3>&- 3<&-
+  echo 'Host port 127.0.0.1:8080 is already in use' >&2
+  exit 1
+fi
+
+evidence=/tmp/cubitus-docker-maven-home/evidence
+mkdir -p "$evidence"
+set -o pipefail
+docker compose --progress plain -p "$project" build --pull --no-cache \
+  2>&1 | tee "$evidence/compose-build.log"
+docker compose -p "$project" up -d
+
+container_id=$(docker compose -p "$project" ps -q cubitus)
+test -n "$container_id"
+
+published=$(docker inspect --format \
+  '{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostIp}}:{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostPort}}' \
+  "$container_id")
+test "$published" = '127.0.0.1:8080'
+
+deadline=$((SECONDS + 60))
+until curl --fail --silent --output /dev/null \
+  http://127.0.0.1:8080/health; do
+  if (( SECONDS >= deadline )); then
+    docker compose -p "$project" logs --no-color > "$tmp/startup.log" \
+      2>&1 || true
+    cat "$tmp/startup.log" >&2
+    exit 1
+  fi
+  sleep 1
+done
+
+printf '%s' 'OK' > "$tmp/expected-health-body"
+health_status=$(curl --silent --show-error --output "$tmp/health-body" \
+  --dump-header "$tmp/health-headers" --write-out '%{http_code}' \
+  http://127.0.0.1:8080/health)
+test "$health_status" = 200
+rg -qi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
+  "$tmp/health-headers"
+cmp "$tmp/expected-health-body" "$tmp/health-body"
+
+printf '%s' \
+  'Cubitus XMLA service is unavailable: datasource configuration is missing or unreadable.' \
+  > "$tmp/expected-xmla-body"
+
+docker cp "$container_id:/usr/local/tomcat/webapps/ROOT/WEB-INF/web.xml" \
+  "$tmp/web.xml"
+awk 'BEGIN { RS = "</servlet>"; found = 0 }
+  /<servlet-name>HealthServlet<\/servlet-name>/ &&
+  /<load-on-startup>1<\/load-on-startup>/ { found = 1 }
+  END { exit(found ? 0 : 1) }' "$tmp/web.xml"
+awk 'BEGIN { RS = "</servlet>"; found = 0 }
+  /<servlet-name>GuardedMondrianXmlaServlet<\/servlet-name>/ &&
+  /<load-on-startup>2<\/load-on-startup>/ { found = 1 }
+  END { exit(found ? 0 : 1) }' "$tmp/web.xml"
+awk 'BEGIN { RS = "</servlet-mapping>"; health = 0; xmla = 0 }
+  /<servlet-name>HealthServlet<\/servlet-name>/ &&
+  /<url-pattern>\/health<\/url-pattern>/ { health = 1 }
+  /<servlet-name>GuardedMondrianXmlaServlet<\/servlet-name>/ &&
+  /<url-pattern>\/xmla<\/url-pattern>/ { xmla = 1 }
+  END { exit(health && xmla ? 0 : 1) }' "$tmp/web.xml"
+
+docker compose -p "$project" exec -T cubitus sh -c '
+  set -eu
+
+  test "$(id -u)" = 10001
+  test "$(id -g)" = 10001
+  test "$(awk '\''/^Uid:/ { print $2 }'\'' /proc/1/status)" = 10001
+  pid_one=$(tr "\000" " " < /proc/1/cmdline)
+  case "$pid_one" in
+    *java*org.apache.catalina.startup.Bootstrap*start*) ;;
+    *) echo "Unexpected PID 1 command: $pid_one" >&2; exit 1 ;;
+  esac
+
+  java -version 2> /tmp/cubitus-java-version
+  grep -Fq '\''openjdk version "17.0.20"'\'' /tmp/cubitus-java-version
+  rm /tmp/cubitus-java-version
+  catalina.sh version > /tmp/cubitus-tomcat-version 2>&1
+  grep -Fq '\''Server version: Apache Tomcat/10.1.59'\'' /tmp/cubitus-tomcat-version
+  rm /tmp/cubitus-tomcat-version
+
+  test -d "$CATALINA_HOME/webapps/ROOT/WEB-INF/classes"
+  test -d "$CATALINA_HOME/webapps/ROOT/WEB-INF/lib"
+  test -z "$(find "$CATALINA_HOME" -type f -name "*.war" -print)"
+
+  for immutable in \
+    "$CATALINA_HOME/bin" \
+    "$CATALINA_HOME/lib" \
+    "$CATALINA_HOME/conf" \
+    "$CATALINA_HOME/webapps" \
+    "$CATALINA_HOME/webapps/ROOT" \
+    "$CATALINA_HOME/webapps/ROOT/WEB-INF/classes" \
+    "$CATALINA_HOME/webapps/ROOT/WEB-INF/lib" \
+    /opt/cubitus/config \
+    /opt/cubitus/licenses; do
+    test ! -w "$immutable"
+  done
+
+  for directory in work temp logs; do
+    probe="$CATALINA_HOME/$directory/.cubitus-write-probe-$$"
+    : > "$probe"
+    test -f "$probe"
+    rm "$probe"
+    test ! -e "$probe"
+  done
+
+  cup_classes="$CATALINA_HOME/webapps/ROOT/WEB-INF/classes/java_cup"
+  test -d "$cup_classes/runtime"
+  expected_cup=$(printf "%s\n" \
+    runtime/Scanner.class \
+    runtime/Symbol.class \
+    runtime/lr_parser.class \
+    runtime/virtual_parse_stack.class)
+  actual_cup=$(find "$cup_classes" -type f -name "*.class" -printf "%P\n" \
+    | LC_ALL=C sort)
+  test "$actual_cup" = "$expected_cup"
+
+  test -f /opt/cubitus/licenses/LICENSE.TXT
+  test -f /opt/cubitus/licenses/CUP-10k-LICENSE.txt
+  test -f "$CATALINA_HOME/LICENSE"
+  test -f "$CATALINA_HOME/NOTICE"
+  test -d /opt/java/openjdk/legal
+  test -n "$(find /opt/java/openjdk/legal -type f -print -quit)"
+
+  ! command -v mvn
+  banned_files=$(find "$CATALINA_HOME" /opt/cubitus -type f \( \
+    -iname "mvn" -o \
+    -iname "mvn.*" -o \
+    -iname "maven-*" -o \
+    -iname "*javacc*" -o \
+    -iname "java-cup*.jar" -o \
+    -iname "*.java" -o \
+    -iname "*.jj" -o \
+    -iname "*.cup" -o \
+    -iname "*workbench*" -o \
+    -iname "*assembly*" -o \
+    -iname "*demo*" -o \
+    -iname "*pentaho-server*" -o \
+    -iname "cubitus-client*.jar" -o \
+    -iname "mondrian-client*.jar" -o \
+    -iname "pentaho*-client*.jar" \
+  \) -print)
+  test -z "$banned_files"
+  banned_directories=$(find "$CATALINA_HOME" /opt/cubitus -type d \
+    | grep -Ei "/(\.m2|repository|javacc|workbench|assembl(y|ies)|demos?|pentaho[-_]server|client)(/|$)" \
+    || true)
+  test -z "$banned_directories"
+'
+
+docker compose -p "$project" logs --no-color > "$tmp/logs-before"
+degraded_before=$(grep -Fc 'XMLA endpoint is in degraded mode' \
+  "$tmp/logs-before" || true)
+warn_error_before=$(grep -Eic 'WARN|ERROR' "$tmp/logs-before" || true)
+exception_before=$(grep -Eic 'Exception' "$tmp/logs-before" || true)
+stack_before=$(grep -Eic '(^|[|])[[:space:]]+at[[:space:]]' \
+  "$tmp/logs-before" || true)
+test "$degraded_before" -eq 1
+
+for request_number in 1 2; do
+  xmla_status=$(curl --silent --show-error \
+    --output "$tmp/xmla-body-$request_number" \
+    --dump-header "$tmp/xmla-headers-$request_number" \
+    --write-out '%{http_code}' --request POST \
+    http://127.0.0.1:8080/xmla)
+  test "$xmla_status" = 503
+  rg -qi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
+    "$tmp/xmla-headers-$request_number"
+  cmp "$tmp/expected-xmla-body" "$tmp/xmla-body-$request_number"
+done
+
+docker compose -p "$project" logs --no-color > "$tmp/logs-after"
+degraded_after=$(grep -Fc 'XMLA endpoint is in degraded mode' \
+  "$tmp/logs-after" || true)
+warn_error_after=$(grep -Eic 'WARN|ERROR' "$tmp/logs-after" || true)
+exception_after=$(grep -Eic 'Exception' "$tmp/logs-after" || true)
+stack_after=$(grep -Eic '(^|[|])[[:space:]]+at[[:space:]]' \
+  "$tmp/logs-after" || true)
+test "$degraded_after" -eq "$degraded_before"
+test "$warn_error_after" -eq "$warn_error_before"
+test "$exception_after" -eq "$exception_before"
+test "$stack_after" -eq "$stack_before"
+
+docker stop --time 20 "$container_id"
+test "$(docker inspect --format '{{.State.Running}}' \
+  "$container_id")" = false
+test "$(docker inspect --format '{{.State.OOMKilled}}' \
+  "$container_id")" = false
+test "$(docker inspect --format '{{.State.ExitCode}}' \
+  "$container_id")" -ne 137
+
+secret_file="$tmp/cubitus_probe"
+printf '%s' 'cubitus-secret-permission-probe' > "$secret_file"
+chmod 0444 "$secret_file"
+printf '%s\n' \
+  'services:' \
+  '  cubitus:' \
+  '    secrets:' \
+  '      - source: cubitus_probe' \
+  '        target: cubitus_probe' \
+  'secrets:' \
+  '  cubitus_probe:' \
+  "    file: $secret_file" \
+  > "$override"
+
+docker compose -p "$project" -f compose.yaml -f "$override" \
+  up -d --force-recreate cubitus
+docker compose -p "$project" -f compose.yaml -f "$override" \
+  exec -T cubitus sh -c '
+    test "$(id -u)" = 10001
+    test "$(id -g)" = 10001
+    test -r /run/secrets/cubitus_probe
+    test ! -w /run/secrets/cubitus_probe
+    test "$(cat /run/secrets/cubitus_probe)" = cubitus-secret-permission-probe
+  '
+
+echo 'PASS: Docker Compose XMLA container runtime acceptance verified.'
