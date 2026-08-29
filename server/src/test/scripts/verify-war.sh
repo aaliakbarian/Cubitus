@@ -53,8 +53,8 @@ mkdir "$expanded"
   jar -xf "$war"
 )
 
-cup_classes="$expanded/WEB-INF/classes/java_cup/runtime"
-test -d "$cup_classes" || fail "CUP runtime class directory is missing"
+cup_root="$expanded/WEB-INF/classes/java_cup"
+test -d "$cup_root/runtime" || fail "CUP runtime class directory is missing"
 
 printf '%s\n' \
   'java_cup/runtime/Scanner.class' \
@@ -63,12 +63,28 @@ printf '%s\n' \
   'java_cup/runtime/virtual_parse_stack.class' \
   > "$tmp/expected-cup-classes"
 
-find "$cup_classes" -type f -name '*.class' -printf 'java_cup/runtime/%P\n' \
+find "$cup_root" -mindepth 1 -type f -printf 'java_cup/%P\n' \
   | sort -u > "$tmp/actual-cup-classes"
 compare_sets \
   "$tmp/expected-cup-classes" \
   "$tmp/actual-cup-classes" \
-  "packaged CUP runtime classes"
+  "complete packaged loose java_cup tree"
+
+find "$cup_root" -mindepth 1 -type d -printf '%P\n' \
+  | sort -u > "$tmp/actual-cup-directories"
+printf '%s\n' runtime > "$tmp/expected-cup-directories"
+compare_sets \
+  "$tmp/expected-cup-directories" \
+  "$tmp/actual-cup-directories" \
+  "packaged loose java_cup directories"
+
+unexpected_cup_nodes="$(find "$cup_root" -mindepth 1 \
+  ! -type f ! -type d -print)"
+if test -n "$unexpected_cup_nodes"; then
+  printf 'FAIL: unexpected non-file nodes found in loose java_cup tree:\n%s\n' \
+    "$unexpected_cup_nodes" >&2
+  exit 1
+fi
 
 awk -F: '
   /^[[:space:]]*[[:alnum:]_.-]+:/ {
@@ -125,11 +141,12 @@ for packaged_jar in "$runtime_lib"/*.jar; do
   if ! jar tf "$packaged_jar" > "$tmp/packaged-jar-entries"; then
     fail "could not inspect packaged JAR: $packaged_jar"
   fi
-  tool_entries="$(awk '/(^|\/)org\/javacc\/|(^|\/)javacc\//' \
+  forbidden_entries="$(awk \
+    '/(^|\/)(org\/javacc\/|javacc\/|java_cup\/|jakarta\/servlet\/|javax\/servlet\/)/' \
     "$tmp/packaged-jar-entries")"
-  if test -n "$tool_entries"; then
-    printf 'FAIL: JavaCC tool package entries found in %s:\n%s\n' \
-      "$packaged_jar" "$tool_entries" >&2
+  if test -n "$forbidden_entries"; then
+    printf 'FAIL: JavaCC, CUP, Servlet API, or JSP API package entries found in %s:\n%s\n' \
+      "$packaged_jar" "$forbidden_entries" >&2
     exit 1
   fi
 done

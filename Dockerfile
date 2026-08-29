@@ -18,6 +18,8 @@ FROM tomcat:10.1.59-jre17-temurin-noble
 ARG CUBITUS_UID=10001
 ARG CUBITUS_GID=10001
 
+ENV CATALINA_TMPDIR=$CATALINA_HOME/temp
+
 RUN rm -rf "$CATALINA_HOME/webapps" "$CATALINA_HOME/webapps.dist" \
     && mkdir -p "$CATALINA_HOME/webapps/ROOT" \
         "$CATALINA_HOME/work" "$CATALINA_HOME/temp" "$CATALINA_HOME/logs" \
@@ -33,13 +35,14 @@ COPY --from=builder --chown=0:0 /workspace/server/src/main/webapp/META-INF/licen
 
 RUN chown -R root:root "$CATALINA_HOME/bin" "$CATALINA_HOME/lib" \
         "$CATALINA_HOME/conf" "$CATALINA_HOME/webapps" \
-        /opt/cubitus/config /opt/cubitus/licenses \
+        /opt/cubitus/config /opt/cubitus/licenses /tmp /var/tmp /run/lock \
     && chmod -R go-w "$CATALINA_HOME/bin" "$CATALINA_HOME/lib" \
         "$CATALINA_HOME/conf" "$CATALINA_HOME/webapps" \
         /opt/cubitus/config /opt/cubitus/licenses \
     && find "$CATALINA_HOME/webapps" -type d -exec chmod 0555 {} + \
     && find "$CATALINA_HOME/webapps" -type f -exec chmod 0444 {} + \
     && chmod 0555 /opt/cubitus/config /opt/cubitus/licenses \
+        /tmp /var/tmp /run/lock \
     && chown -R "$CUBITUS_UID:$CUBITUS_GID" \
         "$CATALINA_HOME/work" "$CATALINA_HOME/temp" "$CATALINA_HOME/logs" \
     && chmod 0750 "$CATALINA_HOME/work" "$CATALINA_HOME/temp" "$CATALINA_HOME/logs"

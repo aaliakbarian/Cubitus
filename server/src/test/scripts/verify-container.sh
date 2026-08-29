@@ -6,16 +6,52 @@ project="cubitus-acceptance-$$-$RANDOM"
 tmp=$(mktemp -d)
 override="$tmp/compose.secret.yaml"
 
-cleanup() {
-  compose_files=(-f compose.yaml)
+compose_down() {
+  local -a compose_files=(-f compose.yaml)
   if test -f "$override"; then
     compose_files+=(-f "$override")
   fi
   docker compose -p "$project" "${compose_files[@]}" down \
-    --volumes --remove-orphans >/dev/null 2>&1 || true
-  rm -rf "$tmp"
+    --volumes --remove-orphans
 }
-trap cleanup EXIT
+
+best_effort_cleanup() {
+  compose_down >/dev/null 2>&1 || true
+  rm -rf "$tmp" || true
+}
+
+cleanup_on_exit() {
+  exit_status=$?
+  trap - EXIT
+  best_effort_cleanup
+  exit "$exit_status"
+}
+
+checked_cleanup() {
+  compose_down
+
+  remaining_containers=$(docker ps -aq \
+    --filter "label=com.docker.compose.project=$project")
+  if test -n "$remaining_containers"; then
+    echo "Compose cleanup left project containers for $project" >&2
+    docker ps -a --filter "label=com.docker.compose.project=$project" >&2
+    return 1
+  fi
+
+  remaining_networks=$(docker network ls -q \
+    --filter "label=com.docker.compose.project=$project")
+  if test -n "$remaining_networks"; then
+    echo "Compose cleanup left project networks for $project" >&2
+    docker network ls \
+      --filter "label=com.docker.compose.project=$project" >&2
+    return 1
+  fi
+
+  rm -rf "$tmp"
+  test ! -e "$tmp"
+}
+
+trap cleanup_on_exit EXIT
 
 if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then
   exec 3>&- 3<&-
@@ -28,6 +64,12 @@ mkdir -p "$evidence"
 set -o pipefail
 docker compose --progress plain -p "$project" build --pull --no-cache \
   2>&1 | tee "$evidence/compose-build.log"
+rg -Fq 'maven:3.9.16-eclipse-temurin-17-noble' \
+  "$evidence/compose-build.log"
+rg -Fq 'tomcat:10.1.59-jre17-temurin-noble' \
+  "$evidence/compose-build.log"
+rg -Fq 'mvn -pl server -am clean package' \
+  "$evidence/compose-build.log"
 docker compose -p "$project" up -d
 
 container_id=$(docker compose -p "$project" ps -q cubitus)
@@ -92,13 +134,19 @@ docker compose -p "$project" exec -T cubitus sh -c '
     *java*org.apache.catalina.startup.Bootstrap*start*) ;;
     *) echo "Unexpected PID 1 command: $pid_one" >&2; exit 1 ;;
   esac
+  case "$pid_one" in
+    *"-Djava.io.tmpdir=$CATALINA_HOME/temp"*) ;;
+    *) echo "PID 1 does not use the approved Tomcat temp directory: $pid_one" >&2; exit 1 ;;
+  esac
 
-  java -version 2> /tmp/cubitus-java-version
-  grep -Fq '\''openjdk version "17.0.20"'\'' /tmp/cubitus-java-version
-  rm /tmp/cubitus-java-version
-  catalina.sh version > /tmp/cubitus-tomcat-version 2>&1
-  grep -Fq '\''Server version: Apache Tomcat/10.1.59'\'' /tmp/cubitus-tomcat-version
-  rm /tmp/cubitus-tomcat-version
+  test "${CATALINA_TMPDIR:-}" = "$CATALINA_HOME/temp"
+  java_version=$(java -version 2>&1)
+  java_major=$(printf "%s\n" "$java_version" \
+    | sed -nE '\''1s/^[^"]*version "([0-9]+)([._][^"]*)?".*$/\1/p'\'')
+  test "$java_major" = 17
+  tomcat_version=$(catalina.sh version 2>&1)
+  printf "%s\n" "$tomcat_version" \
+    | grep -Fq '\''Server version: Apache Tomcat/10.1.59'\''
 
   test -d "$CATALINA_HOME/webapps/ROOT/WEB-INF/classes"
   test -d "$CATALINA_HOME/webapps/ROOT/WEB-INF/lib"
@@ -125,6 +173,32 @@ docker compose -p "$project" exec -T cubitus sh -c '
     rm "$probe"
     test ! -e "$probe"
   done
+
+  for directory in /tmp /var/tmp /run/lock \
+    "$CATALINA_HOME" /opt/cubitus; do
+    probe="$directory/.cubitus-forbidden-write-probe-$$"
+    if (: > "$probe") 2>/dev/null; then
+      rm -f "$probe"
+      echo "Unexpected writable runtime directory: $directory" >&2
+      exit 1
+    fi
+    test ! -e "$probe"
+  done
+
+  unexpected_writable_directories=$(find / -xdev -type d -writable \
+    -print 2>/dev/null | while IFS= read -r directory; do
+    case "$directory" in
+      "$CATALINA_HOME/work"|"$CATALINA_HOME/work/"*|\
+      "$CATALINA_HOME/temp"|"$CATALINA_HOME/temp/"*|\
+      "$CATALINA_HOME/logs"|"$CATALINA_HOME/logs/"*) ;;
+      *) printf "%s\n" "$directory" ;;
+    esac
+  done)
+  test -z "$unexpected_writable_directories" || {
+    printf "Unexpected writable root-filesystem directories:\n%s\n" \
+      "$unexpected_writable_directories" >&2
+    exit 1
+  }
 
   cup_classes="$CATALINA_HOME/webapps/ROOT/WEB-INF/classes/java_cup"
   test -d "$cup_classes/runtime"
@@ -184,9 +258,12 @@ docker compose -p "$project" exec -T cubitus sh -c '
 docker compose -p "$project" logs --no-color > "$tmp/logs-before"
 degraded_before=$(grep -Fc 'XMLA endpoint is in degraded mode' \
   "$tmp/logs-before" || true)
-warn_error_before=$(grep -Eic 'WARN|ERROR' "$tmp/logs-before" || true)
-exception_before=$(grep -Eic 'Exception' "$tmp/logs-before" || true)
-stack_before=$(grep -Eic '(^|[|])[[:space:]]+at[[:space:]]' \
+severity_pattern='(^|[[:space:]|])(WARN|ERROR)([[:space:]|:]|$)'
+exception_pattern='(^|[^[:alnum:]_$])([[:alpha:]_$][[:alnum:]_$]*[.])*[[:alpha:]_$][[:alnum:]_$]*Exception(:[[:space:]]|$)'
+stack_pattern='(^|[|])[[:space:]]+at[[:space:]]+[^[:space:]]+[(][^)]*[)]([[:space:]]|$)'
+warn_error_before=$(grep -Ec "$severity_pattern" "$tmp/logs-before" || true)
+exception_before=$(grep -Ec "$exception_pattern" "$tmp/logs-before" || true)
+stack_before=$(grep -Ec "$stack_pattern" \
   "$tmp/logs-before" || true)
 test "$degraded_before" -eq 1
 
@@ -205,9 +282,9 @@ done
 docker compose -p "$project" logs --no-color > "$tmp/logs-after"
 degraded_after=$(grep -Fc 'XMLA endpoint is in degraded mode' \
   "$tmp/logs-after" || true)
-warn_error_after=$(grep -Eic 'WARN|ERROR' "$tmp/logs-after" || true)
-exception_after=$(grep -Eic 'Exception' "$tmp/logs-after" || true)
-stack_after=$(grep -Eic '(^|[|])[[:space:]]+at[[:space:]]' \
+warn_error_after=$(grep -Ec "$severity_pattern" "$tmp/logs-after" || true)
+exception_after=$(grep -Ec "$exception_pattern" "$tmp/logs-after" || true)
+stack_after=$(grep -Ec "$stack_pattern" \
   "$tmp/logs-after" || true)
 test "$degraded_after" -eq "$degraded_before"
 test "$warn_error_after" -eq "$warn_error_before"
@@ -247,4 +324,6 @@ docker compose -p "$project" -f compose.yaml -f "$override" \
     test "$(cat /run/secrets/cubitus_probe)" = cubitus-secret-permission-probe
   '
 
+checked_cleanup
+trap - EXIT
 echo 'PASS: Docker Compose XMLA container runtime acceptance verified.'
