@@ -39,7 +39,8 @@ published=$(docker inspect --format \
 test "$published" = '127.0.0.1:8080'
 
 deadline=$((SECONDS + 60))
-until curl --fail --silent --output /dev/null \
+until curl --fail --silent --connect-timeout 2 --max-time 3 \
+  --output /dev/null \
   http://127.0.0.1:8080/health; do
   if (( SECONDS >= deadline )); then
     docker compose -p "$project" logs --no-color > "$tmp/startup.log" \
@@ -113,7 +114,8 @@ docker compose -p "$project" exec -T cubitus sh -c '
     "$CATALINA_HOME/webapps/ROOT/WEB-INF/lib" \
     /opt/cubitus/config \
     /opt/cubitus/licenses; do
-    test ! -w "$immutable"
+    writable=$(find "$immutable" -writable -print -quit)
+    test -z "$writable"
   done
 
   for directory in work temp logs; do
@@ -131,9 +133,14 @@ docker compose -p "$project" exec -T cubitus sh -c '
     runtime/Symbol.class \
     runtime/lr_parser.class \
     runtime/virtual_parse_stack.class)
-  actual_cup=$(find "$cup_classes" -type f -name "*.class" -printf "%P\n" \
+  actual_cup=$(find "$cup_classes" -mindepth 1 -type f -printf "%P\n" \
     | LC_ALL=C sort)
   test "$actual_cup" = "$expected_cup"
+  expected_cup_directories=runtime
+  actual_cup_directories=$(find "$cup_classes" -mindepth 1 -type d \
+    -printf "%P\n" | LC_ALL=C sort)
+  test "$actual_cup_directories" = "$expected_cup_directories"
+  test -z "$(find "$cup_classes" -mindepth 1 ! -type f ! -type d -print)"
 
   test -f /opt/cubitus/licenses/LICENSE.TXT
   test -f /opt/cubitus/licenses/CUP-10k-LICENSE.txt
@@ -143,12 +150,17 @@ docker compose -p "$project" exec -T cubitus sh -c '
   test -n "$(find /opt/java/openjdk/legal -type f -print -quit)"
 
   ! command -v mvn
-  banned_files=$(find "$CATALINA_HOME" /opt/cubitus -type f \( \
+  banned_files=$(find "$CATALINA_HOME" /opt/cubitus \
+    -path "$cup_classes" -prune -o \
+    -type f \( \
     -iname "mvn" -o \
     -iname "mvn.*" -o \
+    -iname "mvnw" -o \
+    -iname "mvnw.*" -o \
     -iname "maven-*" -o \
     -iname "*javacc*" -o \
     -iname "java-cup*.jar" -o \
+    -path "*/java_cup/*" -o \
     -iname "*.java" -o \
     -iname "*.jj" -o \
     -iname "*.cup" -o \
@@ -156,13 +168,15 @@ docker compose -p "$project" exec -T cubitus sh -c '
     -iname "*assembly*" -o \
     -iname "*demo*" -o \
     -iname "*pentaho-server*" -o \
-    -iname "cubitus-client*.jar" -o \
-    -iname "mondrian-client*.jar" -o \
-    -iname "pentaho*-client*.jar" \
+    -iname "cubitus-client*" -o \
+    -iname "mondrian-client*" -o \
+    -iname "pentaho*-client*" \
   \) -print)
   test -z "$banned_files"
   banned_directories=$(find "$CATALINA_HOME" /opt/cubitus -type d \
-    | grep -Ei "/(\.m2|repository|javacc|workbench|assembl(y|ies)|demos?|pentaho[-_]server|client)(/|$)" \
+    ! -path "$cup_classes" \
+    ! -path "$cup_classes/runtime" \
+    | grep -Ei "/(\.m2|repository|javacc|java_cup|workbench|assembl(y|ies)|demos?|examples?|pentaho[-_]server|client)(/|$)" \
     || true)
   test -z "$banned_directories"
 '
