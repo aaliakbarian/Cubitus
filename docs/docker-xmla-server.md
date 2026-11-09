@@ -112,9 +112,53 @@ The default `127.0.0.1:8080` publication is intentionally localhost-only. This
 milestone provides no authentication, authorization, or TLS termination. Do
 not expose the service to untrusted networks.
 
-## Next milestone
+## Hello-World OLAP validation
 
-Database integration remains explicit future work: choose and package a JDBC
-driver, provide a real datasource and catalog, connect a database and FoodMart,
-and verify configured XMLA and MDX behavior. None of those integration results
-is established by the current degraded-mode acceptance checks.
+Run the configured end-to-end acceptance from the repository root with Docker,
+Docker Compose, curl, Python 3, and ripgrep available:
+
+```bash
+server/src/test/scripts/verify-hello-world.sh
+```
+
+The verifier selects the first free localhost port in 18080–18089, beginning at
+18080. To select another free port, run
+`CUBITUS_HOST_PORT=<free-port> server/src/test/scripts/verify-hello-world.sh`.
+An occupied explicit port fails clearly. Use the authoritative
+`Cubitus verification endpoint: http://localhost:<port>` printed after Compose
+confirms its mapping; the container still listens on port 8080.
+
+The committed `compose.hello-world.yaml` test override replaces only the test
+host mapping and adds internal PostgreSQL `postgres:17.11-alpine3.24`, with no
+host-published database port. Default `compose.yaml` remains unchanged.
+pgJDBC `42.7.14` is a server runtime dependency packaged in the WAR.
+
+Each run generates a password and credential-bearing datasource configuration
+in a temporary directory outside the repository, mounts the configuration and
+catalog read-only, and removes the directory, responses, logs, containers,
+network, and data volume through checked teardown on success, failure, or
+interruption. No credential-bearing fixture is committed.
+
+The real `/xmla` endpoint must return HTTP 200 without a SOAP Fault for HelloWorld
+`MDSCHEMA_MEMBERS`, discovering exactly `[Product].[Widget]` and
+`[Product].[Gadget]` at `[Product].[Product]`. Multidimensional MDX EXECUTE against
+the `Sales` cube must return exactly `Sales Amount` and `Quantity` for these
+three Product members:
+
+| Product member | Sales Amount | Quantity |
+| --- | ---: | ---: |
+| All Products | 85.00 | 12 |
+| Widget | 25.00 | 5 |
+| Gadget | 60.00 | 7 |
+
+Structural XML validation checks all six raw cell values with Decimal arithmetic,
+independently of tuple order and formatted values. This proves configured
+catalog loading, JDBC connectivity, relational aggregation, and XMLA/MDX results.
+`/health` remains an application-liveness check.
+
+The configured verifier and `server/src/test/scripts/verify-container.sh` remain
+independent: the latter separately verifies unconfigured `/health` HTTP 200 and
+controlled `/xmla` HTTP 503 behavior using the default localhost:8080 mapping.
+The disposable warehouse is test infrastructure, not production topology or the
+Cubitus metadata architecture. Authentication, authorization, and TLS remain
+outside this gate.
