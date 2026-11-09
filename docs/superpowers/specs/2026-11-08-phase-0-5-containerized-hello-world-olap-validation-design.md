@@ -49,7 +49,8 @@ Cubitus development follows these rules beyond Phase 0.5:
 
 For Phase 0.5 specifically:
 
-- Cubitus remains accessible from Windows through the existing localhost-only `127.0.0.1:8080:8080` publication.
+- Default Compose keeps `127.0.0.1:8080:8080`. Configured acceptance replaces that mapping with `127.0.0.1:${CUBITUS_HOST_PORT}:8080` using `ports: !override`; PostgreSQL stays internal and unrelated products are never modified to free a port.
+- `CUBITUS_HOST_PORT` is caller-overridable. When unset, the verifier selects the first free localhost port in the bounded range 18080–18089; an explicitly occupied port fails clearly. After startup, authoritative Compose port output must be exactly `127.0.0.1:<selected-port>`; every request URL derives from it and the verifier prints `Cubitus verification endpoint: http://localhost:<port>`.
 - PostgreSQL remains internal to the Compose network and has no host-published port.
 
 ## 1. Goal and Acceptance Boundary
@@ -99,7 +100,7 @@ compose.hello-world.yaml             committed test-only override
         ↓
 Cubitus/Tomcat container ── JDBC ── PostgreSQL container
         ↑
-raw SOAP/XMLA over localhost:8080
+raw SOAP/XMLA over localhost:<selected-port>
         ↑
 verify-hello-world.sh
         ↓
@@ -326,7 +327,7 @@ The committed override:
 - gives Cubitus `depends_on.postgres.condition: service_healthy`;
 - mounts the temporary configuration directory read-only at `/opt/cubitus/config`;
 - sets `CUBITUS_DATASOURCES=/opt/cubitus/config/datasources.xml`;
-- preserves the base service's localhost-only `127.0.0.1:8080:8080` publication.
+- replaces the base host mapping using `ports: !override` with only `127.0.0.1:${CUBITUS_HOST_PORT}:8080`, preserving container port 8080 and default Compose behavior.
 
 The override does not turn PostgreSQL into a product service and does not alter default Compose behavior.
 

@@ -15,7 +15,7 @@
 - Add `org.postgresql:postgresql:42.7.14` only at the `server` runtime dependency boundary; never add it to `mondrian/pom.xml` or the Dockerfile.
 - Use exact image `postgres:17.11-alpine3.24`; PostgreSQL remains Compose-internal with no host port.
 - Leave default `compose.yaml`, `Dockerfile`, Mondrian core, server servlet code, `web.xml`, and `log4j2.xml` unchanged.
-- Preserve Cubitus publication as `127.0.0.1:8080:8080`; never expose it on `0.0.0.0`.
+- Preserve default Compose publication as `127.0.0.1:8080:8080`. Configured acceptance uses `ports: !override` for `127.0.0.1:${CUBITUS_HOST_PORT}:8080`; never expose it on `0.0.0.0` or modify unrelated products to free a port.
 - Commit no credential, credential-bearing datasource, or `.env`; generate the password and datasource under a validated `mktemp -d` directory.
 - Keep `verify-container.sh` independent and unchanged so degraded `/health` 200 plus `/xmla` 503 remains separately proven.
 - Use raw SOAP 1.1 XMLA; DISCOVER uses `MDSCHEMA_MEMBERS` and EXECUTE uses `Format=Multidimensional` plus `AxisFormat=TupleFormat`.
@@ -229,6 +229,8 @@ Comment the full SHA and verification on the child issue; keep it open and In Pr
 
 Create executable `verify-hello-world.sh` with assertions for prerequisites, exact fixture paths, port availability, temporary credential generation, structural datasource generation, clean Compose build, PostgreSQL health, Cubitus health, localhost-only publication, exact deployed pgJDBC JAR, DISCOVER, EXECUTE, diagnostics, and checked teardown. Point it at the not-yet-created `compose.hello-world.yaml`.
 
+Honor caller-overridable `CUBITUS_HOST_PORT`; when unset choose the first free localhost port in 18080–18089, and fail clearly for an explicitly occupied port. Replace the inherited mapping with `ports: !override`. After startup require authoritative `docker compose ... port cubitus 8080` output to be exactly `127.0.0.1:<selected-port>`, derive every request URL from it, and print `Cubitus verification endpoint: http://localhost:<port>`.
+
 - [ ] **Step 2: Prove the acceptance verifier is red before adding topology**
 
 Run:
@@ -252,7 +254,7 @@ With nonsecret throwaway environment values and a temporary existing config dire
 docker compose -f compose.yaml -f compose.hello-world.yaml config
 ```
 
-Expected: valid two-service configuration; Cubitus publishes only `127.0.0.1:8080`; PostgreSQL has no published port; image tag is exact; generated configuration mount is read-only. Remove the temporary static-check directory.
+Expected: valid two-service configuration; Cubitus publishes exactly once on `127.0.0.1:<selected-port>` to container port 8080; PostgreSQL has no published port; image tag is exact; generated configuration mount is read-only. Remove the temporary static-check directory.
 
 - [ ] **Step 5: Run live configured acceptance**
 
@@ -356,7 +358,7 @@ server/src/test/scripts/verify-container.sh
 server/src/test/scripts/verify-hello-world.sh
 ```
 
-Expected: both PASS. After the degraded verifier, independently query Docker labels to confirm that no test container, network, or volume remains while preserving its established `/tmp/cubitus-docker-maven-home/evidence/compose-build.log` evidence behavior. After the configured verifier, query Docker labels and temporary-path checks to confirm that no project container, network, volume, credential, configuration, response, log, or working directory remains. Confirm Cubitus was published only on `127.0.0.1:8080` and PostgreSQL had no host port.
+Expected: both PASS. After the degraded verifier, independently query Docker labels to confirm that no test container, network, or volume remains while preserving its established `/tmp/cubitus-docker-maven-home/evidence/compose-build.log` evidence behavior. After the configured verifier, query Docker labels and temporary-path checks to confirm that no project container, network, volume, credential, configuration, response, log, or working directory remains. Confirm configured Cubitus was published only on its selected `127.0.0.1:<host-port>` and PostgreSQL had no host port.
 
 - [ ] **Step 6: Perform whole-branch review against the approved base**
 

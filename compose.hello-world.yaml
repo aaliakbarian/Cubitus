@@ -1,0 +1,33 @@
+services:
+  postgres:
+    image: postgres:17.11-alpine3.24
+    environment:
+      POSTGRES_DB: ${HELLO_WORLD_DB_NAME:?HELLO_WORLD_DB_NAME is required}
+      POSTGRES_USER: ${HELLO_WORLD_DB_USER:?HELLO_WORLD_DB_USER is required}
+      POSTGRES_PASSWORD: ${HELLO_WORLD_DB_PASSWORD:?HELLO_WORLD_DB_PASSWORD is required}
+    volumes:
+      - hello-world-data:/var/lib/postgresql/data
+      - ./server/src/test/resources/hello-world/init.sql:/docker-entrypoint-initdb.d/hello-world.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
+          && test "$$(psql -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}" -Atqc 'SELECT count(*) FROM dim_product')" = 2
+      start_period: 5s
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  cubitus:
+    ports: !override
+      - "127.0.0.1:${CUBITUS_HOST_PORT:?CUBITUS_HOST_PORT is required}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      CUBITUS_DATASOURCES: /opt/cubitus/config/datasources.xml
+    volumes:
+      - ${HELLO_WORLD_CONFIG_DIR:?HELLO_WORLD_CONFIG_DIR is required}:/opt/cubitus/config:ro
+
+volumes:
+  hello-world-data:
