@@ -97,7 +97,8 @@ awk -F: '
       print parts[count]
     }
   }
-' "$runtime_dependencies" | sort -u > "$tmp/expected-runtime-jars"
+' "$runtime_dependencies" | tee "$tmp/runtime-jar-inventory" \
+  | sort -u > "$tmp/expected-runtime-jars"
 
 test -s "$tmp/expected-runtime-jars" \
   || fail "no runtime JARs were parsed from $runtime_dependencies"
@@ -110,6 +111,15 @@ compare_sets \
   "$tmp/expected-runtime-jars" \
   "$tmp/actual-runtime-jars" \
   "Maven runtime dependencies and packaged WEB-INF/lib JARs"
+
+postgresql_runtime_count="$(grep -Fxc 'postgresql-42.7.14.jar' \
+  "$tmp/runtime-jar-inventory" || true)"
+test "$postgresql_runtime_count" -eq 1 \
+  || fail "expected exactly one postgresql-42.7.14.jar in Maven runtime dependencies, found $postgresql_runtime_count"
+postgresql_war_count="$(find "$runtime_lib" -maxdepth 1 -type f \
+  -name 'postgresql-42.7.14.jar' -printf '.\n' | wc -l)"
+test "$postgresql_war_count" -eq 1 \
+  || fail "expected exactly one postgresql-42.7.14.jar in WEB-INF/lib, found $postgresql_war_count"
 
 mondrian_count="$(find "$runtime_lib" -maxdepth 1 -type f \
   -name 'mondrian-11.1.0.0-SNAPSHOT.jar' -printf '.\n' | wc -l)"
