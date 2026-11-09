@@ -1,0 +1,26 @@
+{
+  "discover": {
+    "members": {
+      "[Product].[Widget]": {"caption": "Widget"},
+      "[Product].[Gadget]": {"caption": "Gadget"}
+    },
+    "hierarchy": "[Product]",
+    "level": "[Product].[Product]"
+  },
+  "execute": {
+    "cells": {
+      "[Product].[All Products]": {
+        "[Measures].[Sales Amount]": "85.00",
+        "[Measures].[Quantity]": "12"
+      },
+      "[Product].[Widget]": {
+        "[Measures].[Sales Amount]": "25.00",
+        "[Measures].[Quantity]": "5"
+      },
+      "[Product].[Gadget]": {
+        "[Measures].[Sales Amount]": "60.00",
+        "[Measures].[Quantity]": "7"
+      }
+    }
+  }
+}
