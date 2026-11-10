@@ -1,0 +1,32 @@
+<Schema name="HelloWorld">
+  <Cube name="Sales">
+    <Table name="fact_sales"/>
+
+    <Dimension name="Product" foreignKey="product_id">
+      <Hierarchy
+          hasAll="true"
+          allMemberName="All Products"
+          primaryKey="product_id">
+        <Table name="dim_product"/>
+        <Level
+            name="Product"
+            column="product_id"
+            nameColumn="product_name"
+            type="Integer"
+            uniqueMembers="true"/>
+      </Hierarchy>
+    </Dimension>
+
+    <Measure
+        name="Sales Amount"
+        column="amount"
+        aggregator="sum"
+        datatype="Numeric"/>
+
+    <Measure
+        name="Quantity"
+        column="quantity"
+        aggregator="sum"
+        datatype="Integer"/>
+  </Cube>
+</Schema>
