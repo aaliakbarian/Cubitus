@@ -2,6 +2,24 @@
 
 set -euo pipefail
 
+CUBITUS_HOST_PORT=${CUBITUS_HOST_PORT:-8080}
+if [[ ! $CUBITUS_HOST_PORT =~ ^[0-9]{1,5}$ ]]; then
+  echo 'Invalid CUBITUS_HOST_PORT: expected a decimal port from 1 to 65535.' >&2
+  exit 1
+fi
+CUBITUS_HOST_PORT=$((10#$CUBITUS_HOST_PORT))
+if (( CUBITUS_HOST_PORT < 1 || CUBITUS_HOST_PORT > 65535 )); then
+  echo 'Invalid CUBITUS_HOST_PORT: expected a decimal port from 1 to 65535.' >&2
+  exit 1
+fi
+export CUBITUS_HOST_PORT
+
+if (exec 3<>/dev/tcp/127.0.0.1/"$CUBITUS_HOST_PORT") 2>/dev/null; then
+  exec 3>&- 3<&-
+  echo "Host port 127.0.0.1:$CUBITUS_HOST_PORT is already in use; set CUBITUS_HOST_PORT to another free localhost port." >&2
+  exit 1
+fi
+
 project="cubitus-acceptance-$$-$RANDOM"
 tmp=$(mktemp -d)
 override="$tmp/compose.secret.yaml"
@@ -53,22 +71,16 @@ checked_cleanup() {
 
 trap cleanup_on_exit EXIT
 
-if (exec 3<>/dev/tcp/127.0.0.1/8080) 2>/dev/null; then
-  exec 3>&- 3<&-
-  echo 'Host port 127.0.0.1:8080 is already in use' >&2
-  exit 1
-fi
-
 evidence=/tmp/cubitus-docker-maven-home/evidence
 mkdir -p "$evidence"
 set -o pipefail
 docker compose --progress plain -p "$project" build --pull --no-cache \
   2>&1 | tee "$evidence/compose-build.log"
-rg -Fq 'maven:3.9.16-eclipse-temurin-17-noble' \
+grep -Fq 'maven:3.9.16-eclipse-temurin-17-noble' \
   "$evidence/compose-build.log"
-rg -Fq 'tomcat:10.1.59-jre17-temurin-noble' \
+grep -Fq 'tomcat:10.1.59-jre17-temurin-noble' \
   "$evidence/compose-build.log"
-rg -Fq 'mvn -pl server -am clean package' \
+grep -Fq 'mvn -pl server -am clean package' \
   "$evidence/compose-build.log"
 docker compose -p "$project" up -d
 
@@ -78,12 +90,14 @@ test -n "$container_id"
 published=$(docker inspect --format \
   '{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostIp}}:{{(index (index .NetworkSettings.Ports "8080/tcp") 0).HostPort}}' \
   "$container_id")
-test "$published" = '127.0.0.1:8080'
+test "$published" = "127.0.0.1:$CUBITUS_HOST_PORT"
+endpoint="http://$published"
+printf 'Cubitus verification endpoint: http://localhost:%s\n' "${published##*:}"
 
 deadline=$((SECONDS + 60))
 until curl --fail --silent --connect-timeout 2 --max-time 3 \
   --output /dev/null \
-  http://127.0.0.1:8080/health; do
+  "$endpoint/health"; do
   if (( SECONDS >= deadline )); then
     docker compose -p "$project" logs --no-color > "$tmp/startup.log" \
       2>&1 || true
@@ -96,9 +110,9 @@ done
 printf '%s' 'OK' > "$tmp/expected-health-body"
 health_status=$(curl --silent --show-error --output "$tmp/health-body" \
   --dump-header "$tmp/health-headers" --write-out '%{http_code}' \
-  http://127.0.0.1:8080/health)
+  "$endpoint/health")
 test "$health_status" = 200
-rg -qi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
+grep -Eqi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
   "$tmp/health-headers"
 cmp "$tmp/expected-health-body" "$tmp/health-body"
 
@@ -272,9 +286,9 @@ for request_number in 1 2; do
     --output "$tmp/xmla-body-$request_number" \
     --dump-header "$tmp/xmla-headers-$request_number" \
     --write-out '%{http_code}' --request POST \
-    http://127.0.0.1:8080/xmla)
+    "$endpoint/xmla")
   test "$xmla_status" = 503
-  rg -qi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
+  grep -Eqi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
     "$tmp/xmla-headers-$request_number"
   cmp "$tmp/expected-xmla-body" "$tmp/xmla-body-$request_number"
 done
