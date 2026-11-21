@@ -32,6 +32,7 @@ RUN rm -rf "$CATALINA_HOME/webapps" "$CATALINA_HOME/webapps.dist" \
 COPY --from=builder --chown=0:0 /tmp/cubitus-root/ "$CATALINA_HOME/webapps/ROOT/"
 COPY --from=builder --chown=0:0 /workspace/LICENSE.TXT /opt/cubitus/licenses/LICENSE.TXT
 COPY --from=builder --chown=0:0 /workspace/server/src/main/webapp/META-INF/licenses/CUP-10k-LICENSE.txt /opt/cubitus/licenses/CUP-10k-LICENSE.txt
+COPY --from=builder --chown=0:0 /workspace/server/src/main/webapp/META-INF/licenses/NIMBUS-JOSE-JWT-APACHE-2.0-LICENSE.txt /opt/cubitus/licenses/NIMBUS-JOSE-JWT-APACHE-2.0-LICENSE.txt
 
 RUN chown -R root:root "$CATALINA_HOME/bin" "$CATALINA_HOME/lib" \
         "$CATALINA_HOME/conf" "$CATALINA_HOME/webapps" \

@@ -4,6 +4,14 @@
     xsi:schemaLocation="https://jakarta.ee/xml/ns/jakartaee https://jakarta.ee/xml/ns/jakartaee/web-app_6_0.xsd"
     version="6.0">
   <display-name>Cubitus XMLA Server</display-name>
+  <filter>
+    <filter-name>BearerAuthenticationFilter</filter-name>
+    <filter-class>org.cubitus.server.security.BearerAuthenticationFilter</filter-class>
+  </filter>
+  <filter-mapping>
+    <filter-name>BearerAuthenticationFilter</filter-name>
+    <url-pattern>/xmla</url-pattern>
+  </filter-mapping>
   <servlet>
     <servlet-name>HealthServlet</servlet-name>
     <servlet-class>org.cubitus.server.HealthServlet</servlet-class>
