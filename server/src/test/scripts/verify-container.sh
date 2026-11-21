@@ -116,10 +116,6 @@ grep -Eqi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:spac
   "$tmp/health-headers"
 cmp "$tmp/expected-health-body" "$tmp/health-body"
 
-printf '%s' \
-  'Cubitus XMLA service is unavailable: datasource configuration is missing or unreadable.' \
-  > "$tmp/expected-xmla-body"
-
 docker cp "$container_id:/usr/local/tomcat/webapps/ROOT/WEB-INF/web.xml" \
   "$tmp/web.xml"
 awk 'BEGIN { RS = "</servlet>"; found = 0 }
@@ -232,6 +228,11 @@ docker compose -p "$project" exec -T cubitus sh -c '
 
   test -f /opt/cubitus/licenses/LICENSE.TXT
   test -f /opt/cubitus/licenses/CUP-10k-LICENSE.txt
+  test -f /opt/cubitus/licenses/NIMBUS-JOSE-JWT-APACHE-2.0-LICENSE.txt
+  test -f "$CATALINA_HOME/webapps/ROOT/META-INF/licenses/NIMBUS-JOSE-JWT-APACHE-2.0-LICENSE.txt"
+  nimbus="$CATALINA_HOME/webapps/ROOT/WEB-INF/lib/nimbus-jose-jwt-10.10.jar"
+  test -r "$nimbus"
+  test "$(find "$CATALINA_HOME/webapps/ROOT/WEB-INF/lib" -maxdepth 1 -name "nimbus-jose-jwt*.jar" -print)" = "$nimbus"
   test -f "$CATALINA_HOME/LICENSE"
   test -f "$CATALINA_HOME/NOTICE"
   test -d /opt/java/openjdk/legal
@@ -287,10 +288,10 @@ for request_number in 1 2; do
     --dump-header "$tmp/xmla-headers-$request_number" \
     --write-out '%{http_code}' --request POST \
     "$endpoint/xmla")
-  test "$xmla_status" = 503
-  grep -Eqi '^content-type:[[:space:]]*text/plain;[[:space:]]*charset=UTF-8[[:space:]]*\r?$' \
+  test "$xmla_status" = 401
+  grep -Eqi '^www-authenticate:[[:space:]]*Bearer[[:space:]]*\r?$' \
     "$tmp/xmla-headers-$request_number"
-  cmp "$tmp/expected-xmla-body" "$tmp/xmla-body-$request_number"
+  test ! -s "$tmp/xmla-body-$request_number"
 done
 
 docker compose -p "$project" logs --no-color > "$tmp/logs-after"

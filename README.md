@@ -32,6 +32,11 @@ CmdRunner execution are deferred to later milestones.
 ## Docker XMLA server
 
 The `server` module can be built and run as a localhost-only Docker Compose
-service. See the [Docker XMLA server operator guide](docs/docker-xmla-server.md)
-for the build, startup, endpoint, configuration, secret-mount, and security
-details.
+service. `docker compose up` starts Cubitus alone. The optional development
+security topology is selected explicitly with `docker compose --profile
+security up`; both Cubitus and Keycloak publish localhost-only endpoints, with
+configurable `CUBITUS_HOST_PORT` and `KEYCLOAK_HOST_PORT` host ports. The
+Keycloak profile is for local development and acceptance, not production.
+See the [Docker XMLA server operator guide](docs/docker-xmla-server.md) for
+build, startup, bearer/OIDC configuration, datasource secret mounts, endpoint,
+and checked-verification details.
