@@ -4,5 +4,48 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+    environment:
+      CUBITUS_OIDC_ISSUER: "http://localhost:${KEYCLOAK_HOST_PORT:-18081}/realms/cubitus"
+      CUBITUS_OIDC_AUDIENCE: "cubitus"
+      CUBITUS_OIDC_JWS_ALGORITHMS: "RS256"
+      CUBITUS_OIDC_JWKS_URI: "http://keycloak:8080/realms/cubitus/protocol/openid-connect/certs"
     ports:
       - "127.0.0.1:${CUBITUS_HOST_PORT:-8080}:8080"
+
+  keycloak:
+    profiles:
+      - security
+    image: quay.io/keycloak/keycloak:26.8.2
+    command:
+      - start-dev
+      - --import-realm
+    environment:
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: "http://localhost:${KEYCLOAK_HOST_PORT:-18081}"
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KC_BOOTSTRAP_ADMIN_USERNAME:-}"
+      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KC_BOOTSTRAP_ADMIN_PASSWORD:-}"
+      CUBITUS_TEST_SUBJECT_A_PASSWORD: "${CUBITUS_TEST_SUBJECT_A_PASSWORD:-}"
+      CUBITUS_TEST_SUBJECT_B_PASSWORD: "${CUBITUS_TEST_SUBJECT_B_PASSWORD:-}"
+      CUBITUS_TEST_SUBJECT_C_PASSWORD: "${CUBITUS_TEST_SUBJECT_C_PASSWORD:-}"
+      CUBITUS_TEST_SUBJECT_D_PASSWORD: "${CUBITUS_TEST_SUBJECT_D_PASSWORD:-}"
+    ports:
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:-18081}:8080"
+    volumes:
+      - type: bind
+        source: ./server/src/test/resources/security/keycloak/cubitus-realm.json
+        target: /opt/keycloak/data/import/cubitus-realm.json
+        read_only: true
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - >-
+          exec 3<>/dev/tcp/127.0.0.1/9000 &&
+          printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 &&
+          read -r status <&3 && [[ $$status == *' 200 '* ]]
+      start_period: 30s
+      interval: 5s
+      timeout: 3s
+      retries: 24
+    mem_limit: 1g
