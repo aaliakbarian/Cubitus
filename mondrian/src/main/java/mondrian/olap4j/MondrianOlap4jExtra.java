@@ -29,9 +29,12 @@ import mondrian.rolap.RolapAggregator;
 import mondrian.rolap.RolapConnection;
 import mondrian.rolap.RolapConnectionProperties;
 import mondrian.rolap.RolapCube;
+import mondrian.rolap.RolapHierarchy;
 import mondrian.rolap.RolapLevel;
+import mondrian.rolap.RolapMember;
 import mondrian.rolap.RolapMemberBase;
 import mondrian.rolap.RolapSchema;
+import mondrian.rolap.RolapUtil;
 import mondrian.xmla.RowsetDefinition;
 import mondrian.xmla.XmlaHandler;
 import org.olap4j.Cell;
@@ -222,10 +225,12 @@ class MondrianOlap4jExtra implements XmlaHandler.XmlaExtra {
   public void checkMemberOrdinal( Member member ) throws OlapException {
     if ( member.getOrdinal() == -1 ) {
       MondrianOlap4jMember olap4jMember = (MondrianOlap4jMember) member;
+      final RolapMember rolapMember =
+        RolapUtil.strip( (RolapMember) olap4jMember.member );
       final mondrian.olap.SchemaReader schemaReader =
-        olap4jMember.olap4jSchema.olap4jCatalog.olap4jDatabaseMetaData.olap4jConnection.getMondrianConnection()
-          .getSchemaReader().withLocus();
-      RolapMemberBase.setOrdinals( schemaReader, olap4jMember.member );
+        ( (RolapHierarchy) rolapMember.getHierarchy() )
+          .getRolapSchema().getSchemaReader().withLocus();
+      RolapMemberBase.setOrdinals( schemaReader, rolapMember );
     }
   }
 
