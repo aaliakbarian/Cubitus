@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xmla="urn:schemas-microsoft-com:xml-analysis">
+  <soapenv:Header><xmla:Session soapenv:mustUnderstand="1" SessionId="__SESSION_ID__"/></soapenv:Header>
+  <soapenv:Body><Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command><Statement>SELECT {[Measures].[Sales Amount], [Measures].[Quantity]} ON COLUMNS, Union({[Product].[All Products]}, [Product].[Product].Members) ON ROWS FROM [Sales]</Statement></Command><Properties><PropertyList><DataSourceInfo>HelloWorld</DataSourceInfo><Catalog>HelloWorld</Catalog><Format>Multidimensional</Format><AxisFormat>TupleFormat</AxisFormat><Content>Data</Content></PropertyList></Properties></Execute></soapenv:Body>
+</soapenv:Envelope>
