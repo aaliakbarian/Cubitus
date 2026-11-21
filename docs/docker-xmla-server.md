@@ -54,8 +54,15 @@ Replace `8080` in these URLs with the selected host port when using
 plain-text `OK` body whether or not datasource configuration is available. It
 does not check a datasource, catalog, or database connection.
 
+All `POST /xmla` requests require a valid OIDC bearer token. A missing,
+malformed, expired, incorrectly signed, wrong-issuer, wrong-audience, or
+disallowed-algorithm token returns HTTP 401 with a `WWW-Authenticate: Bearer`
+challenge. `GET /health` remains public liveness and never performs OIDC or
+datasource readiness work.
+
 When datasource configuration is missing or unreadable, the application stays
-up in degraded mode. `POST /xmla` returns HTTP 503 with the plain-text body:
+up in degraded mode. An authenticated `POST /xmla` reaches the existing HTTP
+503 response with the plain-text body:
 
 ```text
 Cubitus XMLA service is unavailable: datasource configuration is missing or unreadable.
@@ -121,11 +128,81 @@ remapping may not be honored. Ensure the mounted file is readable but not
 writable by the container's numeric runtime identity, UID and GID
 `10001:10001`.
 
-## Security warning
+## OIDC authentication and Mondrian authorization
 
-The default `127.0.0.1:8080` publication is intentionally localhost-only. This
-milestone provides no authentication, authorization, or TLS termination. Do
-not expose the service to untrusted networks.
+The default `127.0.0.1:8080` publication is intentionally localhost-only and
+there is no TLS termination in Cubitus. Do not expose it directly to untrusted
+networks. Configure the bearer validator with these JVM properties or
+environment variables; JVM properties take precedence:
+
+| JVM property | Environment variable | Meaning |
+| --- | --- | --- |
+| `cubitus.oidc.issuer` | `CUBITUS_OIDC_ISSUER` | Exact trusted token issuer |
+| `cubitus.oidc.audience` | `CUBITUS_OIDC_AUDIENCE` | Required token audience |
+| `cubitus.oidc.jwsAlgorithms` | `CUBITUS_OIDC_JWS_ALGORITHMS` | Explicit comma-separated asymmetric JWS allowlist |
+| `cubitus.oidc.jwksUri` | `CUBITUS_OIDC_JWKS_URI` | Optional internal JWK retrieval URI; issuer validation is unchanged |
+
+Authentication is lazy: Cubitus starts and `/health` remains usable while the
+issuer is unavailable. Nimbus caches known JWKs for a bounded period, so an
+already known key can continue to validate during a short outage. An unknown
+key triggers a bounded refresh and fails closed when refresh is unavailable.
+Restart Cubitus after changing OIDC settings or catalog role membership.
+
+The validated token subject is matched exactly and case-sensitively against
+Mondrian `<RoleMember name="...">` entries in the selected catalog. Leading or
+trailing subject whitespace is invalid. Token roles, client roles, realm roles,
+groups, usernames, email addresses, and display names do not grant OLAP access.
+All matching Mondrian roles apply additively; clients cannot select an active
+role. There is no schema `defaultRole`, root, or full-access fallback.
+
+Authenticated provider-global `DISCOVER_PROPERTIES` and
+`DBSCHEMA_PROVIDER_TYPES` do not require catalog membership. Catalog-scoped
+metadata, Discover, and Execute require applicable catalog membership.
+`MDSCHEMA_PROPERTIES` is catalog-scoped and requires exactly one valid
+`CATALOG_NAME` restriction. A valid
+identity with no applicable role receives HTTP 403 plus an XMLA access-denied
+SOAP Fault. Missing, malformed, conflicting, or unknown mandatory XMLA catalog
+input remains a normal XMLA client/protocol fault rather than 401 or 403.
+SOAP UsernameToken credentials and request JDBC credentials are rejected; they
+cannot authenticate a user, select a role, or replace configured datasource
+credentials. BeginSession, Session, and EndSession remain standard XMLA, but
+every HTTP request in the exchange must carry a bearer token.
+
+## Optional Keycloak development profile
+
+The default `docker compose up` remains Cubitus-only. The optional `security`
+profile adds exact image `quay.io/keycloak/keycloak:26.8.2` in `start-dev
+--import-realm` mode:
+
+```bash
+server/src/test/scripts/verify-security.sh
+```
+
+That verifier is the supported generated-credential path. For manual profile
+startup, securely export all of the following temporary values before running
+`KEYCLOAK_HOST_PORT=18081 docker compose --profile security up -d`:
+
+- `KC_BOOTSTRAP_ADMIN_USERNAME`
+- `KC_BOOTSTRAP_ADMIN_PASSWORD`
+- `CUBITUS_TEST_SUBJECT_A_PASSWORD`
+- `CUBITUS_TEST_SUBJECT_B_PASSWORD`
+- `CUBITUS_TEST_SUBJECT_C_PASSWORD`
+- `CUBITUS_TEST_SUBJECT_D_PASSWORD`
+
+`KEYCLOAK_HOST_PORT` defaults to `18081`; the mapping remains
+`127.0.0.1:<host-port>:8080`. Keycloak management port `9000` and any future
+internal infrastructure remain unexposed. The profile has a 1 GiB memory
+budget, no permanent database or volume, no global container/network name, and
+does not become a Cubitus startup dependency. `start-dev` and the committed
+credential-free realm/client/users are development and acceptance aids only;
+production must use a production Keycloak deployment and secret lifecycle.
+
+The realm fixture contains no credential values. Do not commit the required
+temporary values or a credential-bearing `.env`, and unset manually exported
+values after teardown. `verify-security.sh` generates them per run, stores responses and configuration
+under a mode-0700 temporary directory, redacts diagnostics, and removes all
+credentials, tokens, project containers, network, volume, logs, and responses
+through checked teardown.
 
 ## Platform conventions
 
@@ -136,9 +213,10 @@ has no product volumes. Avoid unnecessary WSL-wide mutable state.
 
 Future internal services remain unexposed unless direct host access is required;
 APIs and UIs needing manual inspection use only necessary localhost publications.
-Services arrive with the phases that consume and validate them: Keycloak in
-Phase 2, OpenResty in Phase 4, permanent PostgreSQL in Phase 6, and Redis in
-Phase 8. They are not part of the default stack today.
+Keycloak is available only through the explicit Phase 2 development profile.
+Later services arrive with the phases that consume and validate them: OpenResty
+in Phase 4, permanent PostgreSQL in Phase 6, and Redis in Phase 8. None is part
+of the default stack.
 
 `/health` is liveness only. Later services receive appropriate service-native
 healthchecks when needed, and healthy-service dependencies must reflect real
@@ -174,25 +252,28 @@ CUBITUS_HOST_PORT=18080 server/src/test/scripts/verify-container.sh
 ```
 
 It uses `8080` by default or the explicitly selected free port, reports the
-inspected endpoint, and verifies unconfigured `/health` HTTP 200 and controlled
-`/xmla` HTTP 503 behavior. It uses `grep` and does not require ripgrep. An
+inspected endpoint, and verifies public `/health` HTTP 200 plus unauthenticated
+`/xmla` HTTP 401 with a Bearer challenge. The configured security verifier
+separately proves that a valid bearer reaches controlled degraded HTTP 503.
+It uses `grep` and does not require ripgrep. An
 occupied port fails before setup; choose another port.
 
 ## Hello-World OLAP validation
 
-Run the configured end-to-end acceptance from the repository root with Docker,
-Docker Compose, curl, Python 3, and ripgrep available:
+Run the configured end-to-end compatibility acceptance from the repository root
+with Docker, Docker Compose, curl, Python 3, and standard utilities available:
 
 ```bash
 server/src/test/scripts/verify-hello-world.sh
 ```
 
-The verifier selects the first free localhost port in 18080–18089, beginning at
-18080. To select another free port, run
-`CUBITUS_HOST_PORT=<free-port> server/src/test/scripts/verify-hello-world.sh`.
-An occupied explicit port fails clearly. Use the authoritative
-`Cubitus verification endpoint: http://localhost:<port>` printed after Compose
-confirms its mapping; the container still listens on port 8080.
+This compatibility command delegates to the same security orchestrator in
+Hello-World-only mode and therefore uses a real bearer-authenticated subject C.
+It selects collision-safe localhost ports for both Cubitus and Keycloak. To
+select them explicitly, set `CUBITUS_HOST_PORT` and `KEYCLOAK_HOST_PORT` to two
+different free ports. Occupied explicit ports fail clearly without disturbing
+their owners. Use the authoritative localhost endpoints printed after Compose
+confirms the mappings; Cubitus still listens on container port 8080.
 
 The committed `compose.hello-world.yaml` test override replaces only the test
 host mapping and adds internal PostgreSQL `postgres:17.11-alpine3.24`, with no
@@ -224,5 +305,23 @@ catalog loading, JDBC connectivity, relational aggregation, and XMLA/MDX results
 
 The configured and degraded verifiers remain independent.
 The disposable warehouse is test infrastructure, not production topology or the
-Cubitus metadata architecture. Authentication, authorization, and TLS remain
-outside this gate.
+Cubitus metadata architecture.
+
+## Security acceptance
+
+Run the complete Phase 2 matrix with:
+
+```bash
+server/src/test/scripts/verify-security.sh
+```
+
+It uses real Keycloak tokens and the real deployed `/xmla` servlet to prove
+401 authentication failures, provider-global metadata for an authenticated
+zero-membership subject, catalog/data 403 faults, Widget-only and Gadget-only
+Mondrian grants, additive union totals, SOAP credential and client-role
+rejection, bearer-authenticated sessions, cached-known-key outage behavior,
+unknown-key fail-closed refresh, deployed pgJDBC/Nimbus/license inventory, and
+the original exact `85.00/12`, `25.00/5`, and `60.00/7` warehouse results.
+Responses are parsed structurally with Python standard-library XML and Decimal;
+numeric XML fragments are never accepted by grep. All waits are bounded and all
+resources and temporary credentials are removed on success, failure, or signal.

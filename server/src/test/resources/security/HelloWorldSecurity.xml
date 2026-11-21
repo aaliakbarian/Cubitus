@@ -1,0 +1,36 @@
+<Schema name="HelloWorld">
+  <Cube name="Sales">
+    <Table name="fact_sales"/>
+    <Dimension name="Product" foreignKey="product_id">
+      <Hierarchy hasAll="true" allMemberName="All Products" primaryKey="product_id">
+        <Table name="dim_product"/>
+        <Level name="Product" column="product_id" nameColumn="product_name"
+            type="Integer" uniqueMembers="true"/>
+      </Hierarchy>
+    </Dimension>
+    <Measure name="Sales Amount" column="amount" aggregator="sum" datatype="Numeric"/>
+    <Measure name="Quantity" column="quantity" aggregator="sum" datatype="Integer"/>
+  </Cube>
+  <Role name="WidgetAccess">
+    <SchemaGrant access="none">
+      <CubeGrant cube="Sales" access="all">
+        <HierarchyGrant hierarchy="[Product]" access="custom" rollupPolicy="partial">
+          <MemberGrant member="[Product].[Widget]" access="all"/>
+        </HierarchyGrant>
+      </CubeGrant>
+    </SchemaGrant>
+    <RoleMember name="11111111-1111-1111-1111-111111111111"/>
+    <RoleMember name="33333333-3333-3333-3333-333333333333"/>
+  </Role>
+  <Role name="GadgetAccess">
+    <SchemaGrant access="none">
+      <CubeGrant cube="Sales" access="all">
+        <HierarchyGrant hierarchy="[Product]" access="custom" rollupPolicy="partial">
+          <MemberGrant member="[Product].[Gadget]" access="all"/>
+        </HierarchyGrant>
+      </CubeGrant>
+    </SchemaGrant>
+    <RoleMember name="22222222-2222-2222-2222-222222222222"/>
+    <RoleMember name="33333333-3333-3333-3333-333333333333"/>
+  </Role>
+</Schema>

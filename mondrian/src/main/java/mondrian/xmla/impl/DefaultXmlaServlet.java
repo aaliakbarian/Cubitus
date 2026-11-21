@@ -74,6 +74,8 @@ public abstract class DefaultXmlaServlet extends XmlaServlet {
    */
   private final Map<String, SessionInfo> sessionInfos =
     new HashMap<String, SessionInfo>();
+  private final Map<String, Boolean> activeSessionIds =
+    new HashMap<String, Boolean>();
   private DocumentBuilderFactory domFactory = null;
   private boolean requireAuthenticatedSessions = false;
 
@@ -336,7 +338,14 @@ public abstract class DefaultXmlaServlet extends XmlaServlet {
         }
 
         // Make sure Element has mustUnderstand=1 attribute.
-        Attr attr = e.getAttributeNode( SOAP_MUST_UNDERSTAND_ATTR );
+        Attr attr = e.getAttributeNodeNS(
+          NS_SOAP_ENV_1_1,
+          SOAP_MUST_UNDERSTAND_ATTR );
+        if ( attr == null ) {
+          // Preserve compatibility with clients that send the historical
+          // unqualified form.
+          attr = e.getAttributeNode( SOAP_MUST_UNDERSTAND_ATTR );
+        }
         boolean mustUnderstandValue =
           attr != null
             && attr.getValue() != null
@@ -360,6 +369,8 @@ public abstract class DefaultXmlaServlet extends XmlaServlet {
         String sessionIdStr;
         if ( localName.equals( XMLA_BEGIN_SESSION ) ) {
           sessionIdStr = generateSessionId( context );
+          registerSession( sessionIdStr );
+          beginSession = true;
 
           context.put( CONTEXT_XMLA_SESSION_ID, sessionIdStr );
           context.put(
@@ -368,6 +379,7 @@ public abstract class DefaultXmlaServlet extends XmlaServlet {
 
         } else if ( localName.equals( XMLA_SESSION ) ) {
           sessionIdStr = getSessionIdFromRequest( e, context );
+          validateSession( sessionIdStr );
 
           SessionInfo sessionInfo = getSessionInfo( sessionIdStr );
 
@@ -385,6 +397,8 @@ public abstract class DefaultXmlaServlet extends XmlaServlet {
 
         } else if ( localName.equals( XMLA_END_SESSION ) ) {
           sessionIdStr = getSessionIdFromRequest( e, context );
+          closeSession( sessionIdStr );
+          context.put( CONTEXT_XMLA_SESSION_ID, sessionIdStr );
           context.put(
             CONTEXT_XMLA_SESSION_STATE,
             CONTEXT_XMLA_SESSION_STATE_END );
@@ -830,6 +844,42 @@ public abstract class DefaultXmlaServlet extends XmlaServlet {
           + "] in servlet cache" );
     }
     return sessionInfo;
+  }
+
+  private void registerSession( String sessionId ) {
+    if ( sessionId == null || sessionId.trim().length() == 0 ) {
+      throw badSessionId( sessionId );
+    }
+    synchronized ( activeSessionIds ) {
+      activeSessionIds.put( sessionId, Boolean.TRUE );
+    }
+  }
+
+  private void validateSession( String sessionId ) {
+    synchronized ( activeSessionIds ) {
+      if ( sessionId == null || !activeSessionIds.containsKey( sessionId ) ) {
+        throw badSessionId( sessionId );
+      }
+    }
+  }
+
+  private void closeSession( String sessionId ) {
+    synchronized ( activeSessionIds ) {
+      if ( sessionId == null || activeSessionIds.remove( sessionId ) == null ) {
+        throw badSessionId( sessionId );
+      }
+    }
+    synchronized ( sessionInfos ) {
+      sessionInfos.remove( sessionId );
+    }
+  }
+
+  private XmlaException badSessionId( String sessionId ) {
+    return new XmlaException(
+      CLIENT_FAULT_FC,
+      HSH_BAD_SESSION_ID_CODE,
+      HSH_BAD_SESSION_ID_FAULT_FS,
+      new SAXException( "Unknown XML/A session id: " + sessionId ) );
   }
 
   private SessionInfo saveSessionInfo(

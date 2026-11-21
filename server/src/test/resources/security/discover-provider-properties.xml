@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">
+  <soapenv:Body><Discover xmlns="urn:schemas-microsoft-com:xml-analysis">
+    <RequestType>DISCOVER_PROPERTIES</RequestType>
+    <Restrictions><RestrictionList/></Restrictions>
+    <Properties><PropertyList><Format>Tabular</Format><Content>SchemaData</Content></PropertyList></Properties>
+  </Discover></soapenv:Body>
+</soapenv:Envelope>

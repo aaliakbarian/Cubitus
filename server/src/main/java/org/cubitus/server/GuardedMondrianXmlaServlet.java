@@ -23,10 +23,18 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import mondrian.xmla.XmlaHandler;
+import mondrian.xmla.XmlaException;
 import mondrian.xmla.impl.MondrianXmlaServlet;
+import org.cubitus.server.security.AccessDeniedException;
+import org.cubitus.server.security.CatalogRoleResolver;
+import org.cubitus.server.security.RequestSecurityContext;
+import org.cubitus.server.security.SecurityContext;
+import org.cubitus.server.security.SecuredConnectionFactory;
+import org.cubitus.server.security.SecuredXmlaHandler;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.olap4j.OlapConnection;
+import org.w3c.dom.Element;
 
 public class GuardedMondrianXmlaServlet extends MondrianXmlaServlet {
     static final String UNAVAILABLE_MESSAGE =
@@ -56,6 +64,7 @@ public class GuardedMondrianXmlaServlet extends MondrianXmlaServlet {
 
     private final DatasourceConfigResolver resolver;
     private volatile boolean configured;
+    private SecuredConnectionFactory securedFactory;
 
     public GuardedMondrianXmlaServlet() {
         this(DatasourceConfigResolver.runtime());
@@ -79,11 +88,12 @@ public class GuardedMondrianXmlaServlet extends MondrianXmlaServlet {
         XmlaHandler.ConnectionFactory factory =
             createConfiguredConnectionFactory(
                 new ResolvedServletConfig(servletConfig, resolution.uri()));
+        securedFactory = new SecuredConnectionFactory(factory, new CatalogRoleResolver());
         configured = true;
         LOGGER.info(
             "Cubitus XMLA datasource configuration initialized from {}.",
             resolution.path().toAbsolutePath().normalize());
-        return factory;
+        return securedFactory;
     }
 
     protected XmlaHandler.ConnectionFactory createConfiguredConnectionFactory(
@@ -107,7 +117,52 @@ public class GuardedMondrianXmlaServlet extends MondrianXmlaServlet {
     protected void doConfiguredPost(
         HttpServletRequest request,
         HttpServletResponse response) throws ServletException, IOException {
-        super.doPost(request, response);
+        Object attribute = request.getAttribute(SecurityContext.REQUEST_ATTRIBUTE);
+        if (!(attribute instanceof SecurityContext context)) {
+            throw new ServletException("Authenticated request context is required");
+        }
+        try (RequestSecurityContext.Scope scope = RequestSecurityContext.open(context)) {
+            super.doPost(request, response);
+        }
+    }
+
+    @Override
+    protected synchronized XmlaHandler getXmlaHandler() {
+        if (xmlaHandler == null) {
+            xmlaHandler = new SecuredXmlaHandler(securedFactory);
+        }
+        return xmlaHandler;
+    }
+
+    @Override
+    protected void handleSoapHeader(
+        HttpServletResponse response,
+        Element[] requestSoapParts,
+        byte[][] responseSoapParts,
+        Map<String, Object> context) throws XmlaException {
+        Element header = requestSoapParts[0];
+        if (header != null && (header.getElementsByTagNameNS("*", "UsernameToken").getLength() != 0
+            // The legacy parser reads credentials from any child of this wrapper, regardless of its name.
+            || header.getElementsByTagNameNS(NS_SOAP_SECEXT, XMLA_SECURITY).getLength() != 0)) {
+            throw new XmlaException(CLIENT_FAULT_FC, CHH_AUTHORIZATION_CODE, CHH_AUTHORIZATION_FAULT_FS,
+                new IllegalArgumentException("SOAP credentials are not supported; use bearer authentication"));
+        }
+        super.handleSoapHeader(response, requestSoapParts, responseSoapParts, context);
+    }
+
+    @Override
+    protected void handleFault(
+        HttpServletResponse response,
+        byte[][] responseSoapParts,
+        Phase phase,
+        Throwable failure) {
+        super.handleFault(response, responseSoapParts, phase, failure);
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof AccessDeniedException) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                return;
+            }
+        }
     }
 
     boolean isConfigured() {

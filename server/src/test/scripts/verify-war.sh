@@ -121,6 +121,22 @@ postgresql_war_count="$(find "$runtime_lib" -maxdepth 1 -type f \
 test "$postgresql_war_count" -eq 1 \
   || fail "expected exactly one postgresql-42.7.14.jar in WEB-INF/lib, found $postgresql_war_count"
 
+nimbus_runtime_count="$(grep -Ec '^nimbus-jose-jwt-.*\.jar$' \
+  "$tmp/runtime-jar-inventory" || true)"
+test "$nimbus_runtime_count" -eq 1 \
+  && grep -Fxq 'nimbus-jose-jwt-10.10.jar' "$tmp/runtime-jar-inventory" \
+  || fail "expected exactly one nimbus-jose-jwt-10.10.jar in Maven runtime dependencies"
+nimbus_war_count="$(find "$runtime_lib" -maxdepth 1 -type f \
+  -name 'nimbus-jose-jwt-*.jar' -printf '.\n' | wc -l)"
+test "$nimbus_war_count" -eq 1 \
+  || fail "expected exactly one Nimbus JAR in WEB-INF/lib, found $nimbus_war_count"
+require_file "$runtime_lib/nimbus-jose-jwt-10.10.jar" "Nimbus 10.10 runtime JAR"
+
+unexpected_crypto="$(grep -Ei '^(gson|jcip[^-]*|tink[^-]*|bc[^-]*)-.*\.jar$' \
+  "$tmp/runtime-jar-inventory" "$tmp/actual-runtime-jars" || true)"
+test -z "$unexpected_crypto" \
+  || fail "unexpected Gson, JCIP, Tink, or Bouncy Castle companion JARs: $unexpected_crypto"
+
 mondrian_count="$(find "$runtime_lib" -maxdepth 1 -type f \
   -name 'mondrian-11.1.0.0-SNAPSHOT.jar' -printf '.\n' | wc -l)"
 test "$mondrian_count" -eq 1 \
@@ -146,6 +162,7 @@ fi
 
 require_file "$expanded/META-INF/licenses/LICENSE.TXT" "project license notice"
 require_file "$expanded/META-INF/licenses/CUP-10k-LICENSE.txt" "CUP license notice"
+require_file "$expanded/META-INF/licenses/NIMBUS-JOSE-JWT-APACHE-2.0-LICENSE.txt" "Nimbus Apache-2.0 license notice"
 
 for packaged_jar in "$runtime_lib"/*.jar; do
   if ! jar tf "$packaged_jar" > "$tmp/packaged-jar-entries"; then
