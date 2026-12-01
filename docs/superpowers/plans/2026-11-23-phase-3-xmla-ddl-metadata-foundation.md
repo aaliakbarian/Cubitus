@@ -602,6 +602,7 @@ git commit -m "feat: add managed DataSourceView mapping (#47)"
 - Backing identifiers are deterministic and collision-safe from stable IDs, but never public ASSL identities, discovery rows, faults, or direct external MDX targets.
 - Incremental states with valid present references compile as non-queryable metadata; only a complete model with exactly one executable source yields CatalogContent.
 - Generated content is deterministic, parseable by existing Mondrian schema parsing, version-sensitive, and contains no password/master key.
+- DimensionAttribute NameColumn type is optional and retained independently of the key type for the supported String/Numeric/Integer/Boolean/Date/Time/Timestamp subset; reject other explicit types and different key/name relations. A present NameColumn with an omitted type stays distinct from an absent NameColumn. Pre-V012 authored types are unknowable and remain omitted, never inferred.
 
 - [ ] **Step 1: Write red model/repository/compiler tests**
 
@@ -677,7 +678,9 @@ git commit -m "feat: map managed ASSL models to Mondrian (#48)"
 
 - Standard ASSL Role/Members uses Member Name as exact subject and configured trusted issuer as issuer; no username/email/group/token role mapping exists.
 - DatabasePermission persists Administer/ReadDefinition/Process; query permissions compile losslessly to existing Mondrian Schema/Cube/Dimension/Hierarchy/Member grants.
-- AllowedSet/DeniedSet accepts only a set literal of explicit member identifiers; functions, calculated expressions, dynamic context, arbitrary MDX, unresolved members, and conflicting allow/deny input fail with unsupported-feature faults.
+- AllowedSet/DeniedSet accepts only a set literal of structurally valid explicit member identifiers. Functions, calculated expressions, dynamic context, arbitrary MDX, wrong hierarchy/attribute targets, and conflicting allow/deny input fail with unsupported-feature faults. Current warehouse member existence is not a DDL requirement: missing/future/deleted members and offline warehouses are accepted without MemberLookup existence verification. Persist original definitions and never cascade-delete grants when warehouse rows disappear.
+- Database DimensionPermission member paths use the current database Dimension name and may precede cube usages; project to each usage alias. CubeDimensionPermission paths use their current targeted usage name and override the global permission within a role. Distinct roles retain native union. Persist validated author-time structural bindings to stable IDs so supported renames update runtime/public paths without rewriting original literals; new input uses current names only. Migration backfill must prove each legacy binding and fail closed on ambiguous or inconsistent definitions.
+- Supported-subset guardrails: distinct CubeDimension ASSL IDs cannot share a runtime usage name within a cube; a logical usage shared by measure groups must retain the same ASSL ID, target dimension, and name. Deleting a permission's selected usage occurrence is rejected rather than redirecting to another occurrence or replacement ID. Reject AttributePermission when its attribute appears in an alternate multi-level hierarchy, and reject composite member keys for the single-column managed attribute key.
 - VisualTotals false compiles FULL, true compiles PARTIAL, managed HIDDEN is rejected. Multi-role union remains inherited Mondrian behavior with no root/default fallback.
 
 - [ ] **Step 1: Write red ASSL security mapper and static-member parser tests**
@@ -706,9 +709,34 @@ Register the resulting definition mappers with the Task 4 dispatcher so standard
 
 Generate the minimal SchemaGrant container, CubeGrant for the public Cube plus required internal projection, DimensionGrant, HierarchyGrant, and MemberGrant. Preserve inherited multi-role union. Do not modify Mondrian grant classes or expose internal grant XML through managed discovery.
 
+Separate structural compilation from native runtime grant resolution. Do not
+fabricate successful lookups or globally enable IgnoreInvalidMembers. Missing
+allowed members confer no access; absent, explicitly empty, and all-missing
+AllowedSet remain distinct. An unresolved denial must not be lost when the
+member becomes queryable: use safe native resolution/authorization refresh or
+conservatively fail the affected role/request. Treat JDBC failures as failures,
+not authoritative absence. REST/Studio member validation remains optional.
+Add focused red/green evidence for offline DDL; missing allow/deny; empty versus
+absent; deletion preserving definitions; restoration/refresh; future denied
+member safety; lookup failure; wrong hierarchy; valid restrictions; union; and
+next-request revocation. Keep FULL/PARTIAL unchanged and use existing native
+role/schema/member mechanisms rather than a second query-permission engine.
+Fresh native schemas may be needed for static restriction resolution; quantify
+their cost and design safe caching or selective refresh in Phase 6 without
+weakening missing-denial handling or next-request revocation.
+
+Session lifetime follows the inherited explicit EndSession contract: there is
+no idle expiry. Abandoned sessions can retain their compiled generations until
+EndSession, authorization invalidation, or server shutdown. Session selection
+currently serializes authoritative version and role reads under a shared lock;
+this can create cross-session contention. Measure retained-generation memory
+and lock contention in Phase 6, and evaluate bounded lifetime or narrower locks
+with an explicit compatibility decision; never weaken fresh bearer validation,
+per-request security checks, or in-flight lease safety.
+
 - [ ] **Step 6: Add security-version red/green tests**
 
-Prove RoleMember/grant/operational changes increment `security_version`; an old request/session generation triggers exact `(issuer, sub)` re-resolution on its next authenticated request; zero remaining roles gives `403`; and a session that cannot be rebound is invalidated. Prove unchanged security version does not re-resolve needlessly.
+Prove RoleMember/grant/operational changes increment `security_version`; each authenticated request rechecks exact `(issuer, sub)` membership against authoritative current security, including when the version is unchanged; zero remaining roles gives `403`; and a session whose security generation changes is invalidated rather than rebound to an older role graph.
 
 - [ ] **Step 7: Run focused and wider tests**
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body>
+<Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command><Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><ParentObject><DatabaseID>Offline</DatabaseID></ParentObject><ObjectDefinition>
+<DataSource><ID>UnavailableWarehouse</ID><Name>Unavailable Warehouse</Name><ConnectionString>JdbcUrl=jdbc:postgresql://unavailable.invalid:5432/offline;JdbcDriver=org.postgresql.Driver;User ID=offline;Password=__OFFLINE_PASSWORD__</ConnectionString></DataSource>
+</ObjectDefinition></Create></Command><Properties><PropertyList/></Properties></Execute></soapenv:Body></soapenv:Envelope>

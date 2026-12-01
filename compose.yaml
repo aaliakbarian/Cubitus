@@ -5,35 +5,97 @@ services:
       context: .
       dockerfile: Dockerfile
     environment:
+      CUBITUS_METADATA_MODE: "managed"
+      CUBITUS_METADATA_JDBC_URL: "jdbc:postgresql://metadata-postgres:5432/cubitus"
+      CUBITUS_METADATA_JDBC_USER: "cubitus"
+      CUBITUS_METADATA_PASSWORD_FILE: "/run/secrets/metadata-password"
+      CUBITUS_METADATA_MASTER_KEY_FILE: "/run/secrets/metadata-master-key"
+      CUBITUS_BOOTSTRAP_USERNAME: "${CUBITUS_BOOTSTRAP_USERNAME:-cubitus-admin}"
+      CUBITUS_BOOTSTRAP_PASSWORD_FILE: "/run/secrets/bootstrap-user-password"
+      CUBITUS_KEYCLOAK_BASE_URI: "${CUBITUS_KEYCLOAK_BASE_URI:-http://keycloak:8080}"
+      CUBITUS_KEYCLOAK_REALM: "cubitus"
+      CUBITUS_KEYCLOAK_ADMIN_USERNAME: "${KC_BOOTSTRAP_ADMIN_USERNAME:-temporary-admin}"
+      CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE: "/run/secrets/keycloak-admin-password"
       CUBITUS_OIDC_ISSUER: "http://localhost:${KEYCLOAK_HOST_PORT:-18081}/realms/cubitus"
       CUBITUS_OIDC_AUDIENCE: "cubitus"
       CUBITUS_OIDC_JWS_ALGORITHMS: "RS256"
       CUBITUS_OIDC_JWKS_URI: "http://keycloak:8080/realms/cubitus/protocol/openid-connect/certs"
     ports:
       - "127.0.0.1:${CUBITUS_HOST_PORT:-8080}:8080"
+    secrets:
+      - source: metadata-password
+        target: /run/secrets/metadata-password
+      - source: metadata-master-key
+        target: /run/secrets/metadata-master-key
+        mode: 0400
+      - source: bootstrap-user-password
+        target: /run/secrets/bootstrap-user-password
+      - source: keycloak-admin-password
+        target: /run/secrets/keycloak-admin-password
+    depends_on:
+      metadata-postgres:
+        condition: service_healthy
+
+  metadata-postgres:
+    image: postgres:17.11-alpine3.24
+    environment:
+      POSTGRES_DB: "cubitus"
+      POSTGRES_USER: "cubitus"
+      POSTGRES_PASSWORD_FILE: "/run/secrets/metadata-password"
+    secrets:
+      - source: metadata-password
+        target: /run/secrets/metadata-password
+    volumes:
+      - metadata-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U cubitus -d cubitus"]
+      start_period: 10s
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 512m
 
   keycloak:
     profiles:
       - security
     image: quay.io/keycloak/keycloak:26.8.2
+    entrypoint: ["/bin/bash", "/opt/keycloak/conf/cubitus-secrets.sh"]
     command:
       - start-dev
       - --import-realm
     environment:
       KC_HEALTH_ENABLED: "true"
       KC_HOSTNAME: "http://localhost:${KEYCLOAK_HOST_PORT:-18081}"
-      KC_BOOTSTRAP_ADMIN_USERNAME: "${KC_BOOTSTRAP_ADMIN_USERNAME:-}"
-      KC_BOOTSTRAP_ADMIN_PASSWORD: "${KC_BOOTSTRAP_ADMIN_PASSWORD:-}"
-      CUBITUS_TEST_SUBJECT_A_PASSWORD: "${CUBITUS_TEST_SUBJECT_A_PASSWORD:-}"
-      CUBITUS_TEST_SUBJECT_B_PASSWORD: "${CUBITUS_TEST_SUBJECT_B_PASSWORD:-}"
-      CUBITUS_TEST_SUBJECT_C_PASSWORD: "${CUBITUS_TEST_SUBJECT_C_PASSWORD:-}"
-      CUBITUS_TEST_SUBJECT_D_PASSWORD: "${CUBITUS_TEST_SUBJECT_D_PASSWORD:-}"
+      KC_BOOTSTRAP_ADMIN_USERNAME: "${KC_BOOTSTRAP_ADMIN_USERNAME:-temporary-admin}"
+      KC_DB: "postgres"
+      KC_DB_URL: "jdbc:postgresql://keycloak-postgres:5432/keycloak"
+      KC_DB_USERNAME: "keycloak"
+    secrets:
+      - source: keycloak-db-password
+        target: /run/secrets/keycloak-db-password
+      - source: keycloak-admin-password
+        target: /run/secrets/keycloak-admin-password
+      - source: subject-a-password
+        target: /run/secrets/subject-a-password
+      - source: subject-b-password
+        target: /run/secrets/subject-b-password
+      - source: subject-c-password
+        target: /run/secrets/subject-c-password
+      - source: subject-d-password
+        target: /run/secrets/subject-d-password
+    depends_on:
+      keycloak-postgres:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${KEYCLOAK_HOST_PORT:-18081}:8080"
     volumes:
       - type: bind
         source: ./server/src/test/resources/security/keycloak/cubitus-realm.json
         target: /opt/keycloak/data/import/cubitus-realm.json
+        read_only: true
+      - type: bind
+        source: ./server/src/test/resources/security/keycloak/cubitus-secrets.sh
+        target: /opt/keycloak/conf/cubitus-secrets.sh
         read_only: true
     healthcheck:
       test:
@@ -49,3 +111,48 @@ services:
       timeout: 3s
       retries: 24
     mem_limit: 1g
+
+  keycloak-postgres:
+    profiles:
+      - security
+    image: postgres:17.11-alpine3.24
+    environment:
+      POSTGRES_DB: "keycloak"
+      POSTGRES_USER: "keycloak"
+      POSTGRES_PASSWORD_FILE: "/run/secrets/keycloak-db-password"
+    secrets:
+      - source: keycloak-db-password
+        target: /run/secrets/keycloak-db-password
+    volumes:
+      - keycloak-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U keycloak -d keycloak"]
+      start_period: 10s
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    mem_limit: 512m
+
+volumes:
+  metadata-data:
+  keycloak-data:
+
+secrets:
+  metadata-password:
+    file: "${CUBITUS_METADATA_PASSWORD_FILE:-./secrets/metadata-password}"
+  metadata-master-key:
+    file: "${CUBITUS_METADATA_MASTER_KEY_FILE:-./secrets/metadata-master-key}"
+  keycloak-db-password:
+    file: "${CUBITUS_KEYCLOAK_DB_PASSWORD_FILE:-./secrets/keycloak-db-password}"
+  keycloak-admin-password:
+    file: "${CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE:-./secrets/keycloak-admin-password}"
+  bootstrap-user-password:
+    file: "${CUBITUS_BOOTSTRAP_PASSWORD_FILE:-./secrets/bootstrap-user-password}"
+  subject-a-password:
+    file: "${CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE:-./secrets/subject-a-password}"
+  subject-b-password:
+    file: "${CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE:-./secrets/subject-b-password}"
+  subject-c-password:
+    file: "${CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE:-./secrets/subject-c-password}"
+  subject-d-password:
+    file: "${CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE:-./secrets/subject-d-password}"

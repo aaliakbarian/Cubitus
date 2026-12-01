@@ -21,12 +21,18 @@ services:
   cubitus:
     ports: !override
       - "127.0.0.1:${CUBITUS_HOST_PORT:?CUBITUS_HOST_PORT is required}:8080"
-    depends_on:
+    depends_on: !override
       postgres:
         condition: service_healthy
-    environment:
+    environment: !override
+      CUBITUS_METADATA_MODE: external
       CUBITUS_DATASOURCES: /opt/cubitus/config/datasources.xml
-    volumes:
+      CUBITUS_OIDC_ISSUER: "http://localhost:${KEYCLOAK_HOST_PORT:-18081}/realms/cubitus"
+      CUBITUS_OIDC_AUDIENCE: "cubitus"
+      CUBITUS_OIDC_JWS_ALGORITHMS: "RS256"
+      CUBITUS_OIDC_JWKS_URI: "http://keycloak:8080/realms/cubitus/protocol/openid-connect/certs"
+    secrets: !override []
+    volumes: !override
       - ${HELLO_WORLD_CONFIG_DIR:?HELLO_WORLD_CONFIG_DIR is required}:/opt/cubitus/config:ro
 
 volumes:

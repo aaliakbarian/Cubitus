@@ -247,6 +247,14 @@ Mondrian runtime concepts.
 The compiler is responsible for detecting name collisions, invalid references,
 unsupported mappings, and grant targets that cannot be projected safely.
 
+For the supported DimensionAttribute adapter, an optional NameColumn
+`DataType` is retained independently from the key type and may be String,
+Numeric, Integer, Boolean, Date, Time, or Timestamp. Other explicit types and
+NameColumn bindings to a different relation than the key are rejected. A
+present NameColumn with omitted type remains distinct from an absent
+NameColumn. Metadata written before this field was retained has an unknown
+authored type; discovery omits it rather than inventing a value.
+
 ## 9. Database Invariant and Catalog Identity
 
 The mapping is fixed:
@@ -793,6 +801,52 @@ static subset. Arbitrary or dynamic MDX security expressions are rejected with
 an explicit unsupported-feature XMLA fault; dynamic security is not
 implemented.
 
+Static member references are unverified warehouse references, not mandatory
+existence constraints on DDL. Create/Alter Role and full Database deployment
+accept structurally valid AllowedSet/DeniedSet definitions while the warehouse
+is offline or members are absent, deleted, or not yet created. Persist their
+original definitions; warehouse row deletion never cascade-deletes grants.
+Optional member-existence checks may later be offered by REST/Studio, not
+required by XMLA DDL. Supported syntax, stable metadata targets, hierarchy and
+attribute identity, grant combinations/order, and mapping remain mandatory.
+
+A database DimensionPermission uses the current database Dimension name in
+static member paths and may be authored before any cube uses that Dimension.
+It projects into every cube usage alias; a CubeDimensionPermission instead
+uses its targeted usage's current name and overrides the global permission for
+that usage within the same role. Distinct roles retain native additive union.
+Persist a validated author-time structural binding to stable target identities
+without replacing the original member strings. Supported target renames retain
+the binding; runtime grants and public ASSL use current names. Newly authored
+or changed definitions must match current names and targets, never guessed
+historical aliases or replacement identities. Upgrade backfill proves the
+binding for each legacy literal and fails closed on ambiguity or inconsistency.
+The current supported subset also rejects distinct CubeDimension ASSL IDs that
+collapse to the same runtime usage name in one cube. A logical usage may occur
+in multiple measure groups when its ASSL ID, target dimension, and name agree;
+if a permission's selected usage occurrence is removed, the binding is rejected
+rather than redirected to another occurrence or replacement identity. An
+AttributePermission whose attribute also occurs in an alternate multi-level
+hierarchy is rejected because the grant cannot be projected losslessly. Composite
+member keys are unsupported for the single-column managed attribute key.
+
+Separate offline structural compilation from native runtime member resolution.
+Reuse Mondrian member resolution and Role/Grant enforcement without a member
+dictionary, preliminary unrestricted validation schema, or parallel permission
+engine. An absent AllowedSet, an explicitly empty AllowedSet, and a nonempty
+AllowedSet with no currently matching members remain distinct. Missing allowed
+members confer no access; an all-missing set must never become unrestricted.
+Missing denied members remain persisted and must not be silently discarded
+from future authorization. Resolve restrictions with relevant runtime
+authorization refresh; if a denial cannot safely be enforced, conservatively
+deny the affected role/request without unnecessarily blocking unrelated roles
+or databases. JDBC failure or indeterminate lookup is not proof of absence.
+Do not globally enable permissive IgnoreInvalidMembers as a substitute for
+these guarantees. Native schema/member caching must not expose a denied member
+when it later appears. Restoration plus safe authorization refresh restores
+the intended native grant behavior. Security-version revocation remains
+effective by the next authenticated request; multi-role union remains additive.
+
 Visual totals mapping is exact for the supported subset:
 
 - `VisualTotals=false`/disabled -> Mondrian `FULL` rollup;
@@ -1113,6 +1167,17 @@ model caching, selective reload/eviction, warm-up, diagnostics/metrics,
 multi-node coherence, change notification, dependency graphs, SecretStore SPI,
 optional OpenBao, and credential rotation. PostgreSQL persistence and minimum
 single-node publication correctness remain Phase 3 responsibilities.
+Phase 3 may require a fresh native schema when static member restrictions are
+resolved, with corresponding request-time cost. Performance measurement,
+safe caching and selective refresh optimizations belong to Phase 6; they must
+preserve missing-denial safety and next-request security revocation.
+Phase 6 must define cached compiled-schema and native-member lifetimes,
+selective invalidation and reload, and independently refreshed authorization
+with explicit model/security versions and multi-node coherence. A cached member
+or schema must never turn an unresolved denial into an allow after warehouse
+changes. Phase 8 distributed query-cache keys and invalidation must carry the
+relevant versions and authorization context so cached results cannot outlive
+revocation or expose data outside the current role union.
 
 ## 29. External Catalog Compatibility Mode
 

@@ -1,0 +1,16 @@
+<?xml version='1.0' encoding='utf-8'?>
+<soapenv:Envelope xmlns="http://schemas.microsoft.com/analysisservices/2003/engine" xmlns:ns1="urn:schemas-microsoft-com:xml-analysis" xmlns:ns4="urn:schemas-microsoft-com:xml-msdata" xmlns:ns5="urn:schemas-microsoft-com:xml-msprop" xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema"><soapenv:Body><ns1:Execute><ns1:Command><Create><ParentObject><DatabaseID>HelloWorld</DatabaseID></ParentObject><ObjectDefinition><DataSourceView><ID>HelloWorldDsv</ID><Name>Hello World DSV</Name><DataSourceID>Warehouse</DataSourceID><Schema>
+<xsd:schema>
+<xsd:element name="HelloWorldSet" ns4:IsDataSet="true"><xsd:complexType><xsd:choice minOccurs="0" maxOccurs="unbounded">
+<xsd:element name="Product" ns5:DbSchemaName="public" ns5:DbTableName="dim_product" ns5:FriendlyName="p"><xsd:complexType><xsd:sequence>
+<xsd:element name="product_id" type="xsd:int" /><xsd:element name="product_name" type="xsd:string" />
+</xsd:sequence></xsd:complexType></xsd:element>
+<xsd:element name="SalesFact" ns5:DbSchemaName="public" ns5:DbTableName="fact_sales" ns5:FriendlyName="f"><xsd:complexType><xsd:sequence>
+<xsd:element name="row_id" type="xsd:int" /><xsd:element name="product_id" type="xsd:int" />
+<xsd:element name="quantity" type="xsd:int" /><xsd:element name="amount" type="xsd:decimal" />
+</xsd:sequence></xsd:complexType></xsd:element>
+</xsd:choice></xsd:complexType>
+<xsd:unique name="ProductKey" ns4:PrimaryKey="true"><xsd:selector xpath=".//Product" /><xsd:field xpath="product_id" /></xsd:unique>
+<xsd:unique name="SalesFactKey" ns4:PrimaryKey="true"><xsd:selector xpath=".//SalesFact" /><xsd:field xpath="row_id" /></xsd:unique>
+<xsd:keyref name="SalesProduct" refer="ProductKey" ns5:JoinType="Inner"><xsd:selector xpath=".//SalesFact" /><xsd:field xpath="product_id" /></xsd:keyref>
+</xsd:element></xsd:schema></Schema></DataSourceView></ObjectDefinition></Create></ns1:Command><ns1:Properties><ns1:PropertyList /></ns1:Properties></ns1:Execute></soapenv:Body></soapenv:Envelope>

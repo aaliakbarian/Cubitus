@@ -1,0 +1,58 @@
+services:
+  cubitus:
+    ports: !override
+      - "127.0.0.1:${CUBITUS_HOST_PORT:?CUBITUS_HOST_PORT is required}:8080"
+    depends_on:
+      metadata-postgres:
+        condition: service_healthy
+      managed-warehouse:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    secrets: !override
+      - source: metadata-password
+        target: /run/secrets/metadata-password
+      - source: metadata-master-key
+        target: /run/secrets/metadata-master-key
+        mode: 0400
+      - source: bootstrap-user-password
+        target: /run/secrets/bootstrap-user-password
+      - source: keycloak-admin-password-cubitus
+        target: /run/secrets/keycloak-admin-password
+
+  keycloak:
+    ports: !override
+      - "127.0.0.1:${KEYCLOAK_HOST_PORT:?KEYCLOAK_HOST_PORT is required}:8080"
+
+  managed-warehouse:
+    image: postgres:17.11-alpine3.24
+    environment:
+      POSTGRES_DB: hello_world
+      POSTGRES_USER: cubitus_test
+      POSTGRES_PASSWORD_FILE: /run/secrets/managed-warehouse-password
+    secrets:
+      - source: managed-warehouse-password
+        target: /run/secrets/managed-warehouse-password
+    volumes:
+      - managed-warehouse-data:/var/lib/postgresql/data
+      - ./server/src/test/resources/managed/init.sql:/docker-entrypoint-initdb.d/managed.sql:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -U cubitus_test -d hello_world
+          && test "$$(psql -U cubitus_test -d hello_world -Atqc 'SELECT count(*) FROM dim_product')" = 2
+      start_period: 5s
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    mem_limit: 512m
+
+volumes:
+  managed-warehouse-data:
+
+secrets:
+  keycloak-admin-password-cubitus:
+    file: "${CUBITUS_KEYCLOAK_ADMIN_CUBITUS_PASSWORD_FILE:?CUBITUS_KEYCLOAK_ADMIN_CUBITUS_PASSWORD_FILE is required}"
+  managed-warehouse-password:
+    file: "${CUBITUS_MANAGED_WAREHOUSE_PASSWORD_FILE:?CUBITUS_MANAGED_WAREHOUSE_PASSWORD_FILE is required}"

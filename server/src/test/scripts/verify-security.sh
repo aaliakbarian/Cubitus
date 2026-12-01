@@ -82,6 +82,7 @@ project="cubitus-security-$$-$RANDOM"
 tmp=$(mktemp -d /tmp/cubitus-security.XXXXXXXX)
 [[ "$tmp" =~ ^/tmp/cubitus-security\.[[:alnum:]]{8}$ ]] && test -d "$tmp" && test ! -L "$tmp" \
   || fail 'Invalid temporary root.'
+chmod 0700 "$tmp"
 started=0
 export HELLO_WORLD_DB_NAME=hello_world HELLO_WORLD_DB_USER=cubitus_test
 export HELLO_WORLD_CONFIG_DIR="$tmp/config"
@@ -94,10 +95,25 @@ redact() {
   python3 -u -c 'import os, sys
 from pathlib import Path
 values = [os.environ.get(name, "") for name in (
-    "HELLO_WORLD_DB_PASSWORD", "KC_BOOTSTRAP_ADMIN_PASSWORD",
+    "HELLO_WORLD_DB_PASSWORD",
     "CUBITUS_TEST_SUBJECT_A_PASSWORD", "CUBITUS_TEST_SUBJECT_B_PASSWORD",
     "CUBITUS_TEST_SUBJECT_C_PASSWORD", "CUBITUS_TEST_SUBJECT_D_PASSWORD")]
 root = Path(sys.argv[1])
+for name in (
+    "CUBITUS_METADATA_PASSWORD_FILE", "CUBITUS_KEYCLOAK_DB_PASSWORD_FILE",
+    "CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE", "CUBITUS_BOOTSTRAP_PASSWORD_FILE",
+    "CUBITUS_KEYCLOAK_DB_PASSWORD_REDACTION_FILE",
+    "CUBITUS_KEYCLOAK_ADMIN_PASSWORD_REDACTION_FILE",
+    "CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE", "CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE",
+    "CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE", "CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE"):
+    path = os.environ.get(name)
+    if path:
+        try:
+            value = Path(path).read_text(encoding="utf-8").removesuffix("\n").removesuffix("\r")
+        except (OSError, UnicodeError):
+            continue
+        if value:
+            values.append(value)
 for path in root.glob("token-*"):
     if not path.is_file() or path.name.endswith("-response.json"):
         continue
@@ -160,7 +176,13 @@ cleanup() {
   test ! -e "$tmp" && test ! -L "$tmp" || cleanup_failed=1
   unset HELLO_WORLD_DB_PASSWORD KC_BOOTSTRAP_ADMIN_PASSWORD \
     CUBITUS_TEST_SUBJECT_A_PASSWORD CUBITUS_TEST_SUBJECT_B_PASSWORD \
-    CUBITUS_TEST_SUBJECT_C_PASSWORD CUBITUS_TEST_SUBJECT_D_PASSWORD
+    CUBITUS_TEST_SUBJECT_C_PASSWORD CUBITUS_TEST_SUBJECT_D_PASSWORD \
+    CUBITUS_METADATA_PASSWORD_FILE CUBITUS_KEYCLOAK_DB_PASSWORD_FILE \
+    CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE CUBITUS_BOOTSTRAP_PASSWORD_FILE \
+    CUBITUS_KEYCLOAK_DB_PASSWORD_REDACTION_FILE \
+    CUBITUS_KEYCLOAK_ADMIN_PASSWORD_REDACTION_FILE \
+    CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE \
+    CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE
   if (( cleanup_failed )); then
     printf 'FAIL: checked teardown failed for %s.\n' "$project" >&2
     (( status != 0 )) || status=1
@@ -178,14 +200,37 @@ trap 'exit 143' TERM
 random_secret() { python3 -B -c 'import secrets; print(secrets.token_urlsafe(32))'; }
 HELLO_WORLD_DB_PASSWORD=$(random_secret)
 KC_BOOTSTRAP_ADMIN_USERNAME=cubitus-bootstrap
-KC_BOOTSTRAP_ADMIN_PASSWORD=$(random_secret)
 CUBITUS_TEST_SUBJECT_A_PASSWORD=$(random_secret)
 CUBITUS_TEST_SUBJECT_B_PASSWORD=$(random_secret)
 CUBITUS_TEST_SUBJECT_C_PASSWORD=$(random_secret)
 CUBITUS_TEST_SUBJECT_D_PASSWORD=$(random_secret)
-export HELLO_WORLD_DB_PASSWORD KC_BOOTSTRAP_ADMIN_USERNAME KC_BOOTSTRAP_ADMIN_PASSWORD \
+export HELLO_WORLD_DB_PASSWORD KC_BOOTSTRAP_ADMIN_USERNAME \
   CUBITUS_TEST_SUBJECT_A_PASSWORD CUBITUS_TEST_SUBJECT_B_PASSWORD \
   CUBITUS_TEST_SUBJECT_C_PASSWORD CUBITUS_TEST_SUBJECT_D_PASSWORD
+
+write_secret() {
+  local variable="$1" file="$tmp/$2"
+  if (( $# == 3 )); then
+    printf '%s' "$3" > "$file"
+  else
+    random_secret > "$file"
+  fi
+  chmod 0600 "$file"
+  export "$variable=$file"
+}
+write_secret CUBITUS_METADATA_PASSWORD_FILE metadata-password
+write_secret CUBITUS_KEYCLOAK_DB_PASSWORD_FILE keycloak-db-password
+write_secret CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE keycloak-admin-password
+cp -- "$CUBITUS_KEYCLOAK_DB_PASSWORD_FILE" "$tmp/redaction-keycloak-db-password"
+cp -- "$CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE" "$tmp/redaction-keycloak-admin-password"
+chmod 0400 "$tmp"/redaction-keycloak-*-password
+export CUBITUS_KEYCLOAK_DB_PASSWORD_REDACTION_FILE="$tmp/redaction-keycloak-db-password"
+export CUBITUS_KEYCLOAK_ADMIN_PASSWORD_REDACTION_FILE="$tmp/redaction-keycloak-admin-password"
+write_secret CUBITUS_BOOTSTRAP_PASSWORD_FILE bootstrap-user-password
+write_secret CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE subject-a-password "$CUBITUS_TEST_SUBJECT_A_PASSWORD"
+write_secret CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE subject-b-password "$CUBITUS_TEST_SUBJECT_B_PASSWORD"
+write_secret CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE subject-c-password "$CUBITUS_TEST_SUBJECT_C_PASSWORD"
+write_secret CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE subject-d-password "$CUBITUS_TEST_SUBJECT_D_PASSWORD"
 
 validator=server/src/test/scripts/verify-security-response.py
 fixtures=server/src/test/resources/security
@@ -201,8 +246,29 @@ printf 'Building clean Cubitus image (--pull --no-cache).\n'
 compose --profile security --progress plain build --pull --no-cache cubitus \
   2>&1 | redact > "$tmp/build.log"
 printf 'Clean build PASS.\n'
+prepare_secret_for_uid() {
+  docker run --rm --user 0 --label "org.cubitus.acceptance=$project" \
+    --volume "$tmp:/secrets" --entrypoint sh cubitus-xmla-server:local \
+    -c 'chown 1000:0 "$@" && chmod 0400 "$@"' sh "$@"
+}
+assert_secret_readable() {
+  local file=$1
+  docker run --rm --user 1000:0 --label "org.cubitus.acceptance=$project" \
+    --volume "$file:/run/cubitus-secret:ro" --entrypoint /bin/bash \
+    quay.io/keycloak/keycloak:26.8.2 -c 'test -r /run/cubitus-secret'
+}
+prepare_secret_for_uid /secrets/keycloak-db-password /secrets/keycloak-admin-password \
+  /secrets/subject-a-password /secrets/subject-b-password \
+  /secrets/subject-c-password /secrets/subject-d-password
+for file in "$CUBITUS_KEYCLOAK_DB_PASSWORD_FILE" "$CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE" \
+  "$CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE" "$CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE" \
+  "$CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE" "$CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE"; do
+  assert_secret_readable "$file"
+done
+test "$(stat -c '%a' "$tmp")" = 700
 started=1
 compose --profile security up -d --wait --wait-timeout 180 \
+  postgres cubitus keycloak keycloak-postgres \
   2>&1 | redact > "$tmp/startup.log"
 
 postgres_id=$(compose ps -q postgres)

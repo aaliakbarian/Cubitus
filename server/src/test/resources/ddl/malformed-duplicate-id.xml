@@ -1,0 +1,1 @@
+<Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command><Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><ObjectDefinition><Database><ID>Sales</ID><ID>Other</ID></Database></ObjectDefinition></Create></Command><Properties><PropertyList/></Properties></Execute>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command>
+<Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><ParentObject><DatabaseID>HelloWorld</DatabaseID></ParentObject><ObjectDefinition><DataSourceView><ID>NamedQueryDsv</ID><Name>Unsupported</Name><DataSourceID>Warehouse</DataSourceID><Schema>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:msprop="urn:schemas-microsoft-com:xml-msprop"><xsd:element name="Set" msdata:IsDataSet="true"><xsd:complexType><xsd:choice><xsd:element name="Unsafe" msprop:QueryDefinition="SELECT 1"><xsd:complexType><xsd:sequence><xsd:element name="value" type="xsd:int"/></xsd:sequence></xsd:complexType></xsd:element></xsd:choice></xsd:complexType></xsd:element></xsd:schema>
+</Schema></DataSourceView></ObjectDefinition></Create>
+</Command><Properties><PropertyList/></Properties></Execute></soapenv:Body></soapenv:Envelope>

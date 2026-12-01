@@ -7,6 +7,7 @@ COPY mondrian/src/main/ mondrian/src/main/
 COPY server/pom.xml server/
 COPY server/src/main/ server/src/main/
 COPY server/src/test/java/ server/src/test/java/
+COPY server/src/test/resources/ server/src/test/resources/
 
 RUN mvn -pl server -am clean package
 RUN mkdir -p /tmp/cubitus-root \
