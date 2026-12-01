@@ -1,0 +1,1 @@
+<Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command><Delete xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><Object><DatabaseID>Sales</DatabaseID><DimensionID>Time</DimensionID></Object></Delete></Command><Properties><PropertyList/></Properties></Execute>

@@ -1,0 +1,1 @@
+<Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command><Process xmlns="http://schemas.microsoft.com/analysisservices/2003/engine"><Object><DatabaseID>Sales</DatabaseID></Object><Type>ProcessFull</Type></Process></Command><Properties><PropertyList/></Properties></Execute>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body>
+<Discover xmlns="urn:schemas-microsoft-com:xml-analysis"><RequestType>DISCOVER_XML_METADATA</RequestType><Restrictions><RestrictionList>
+<DatabaseID>HelloWorld</DatabaseID><ObjectExpansion>__EXPANSION__</ObjectExpansion>
+</RestrictionList></Restrictions><Properties><PropertyList><Catalog>HelloWorld</Catalog><Content>SchemaData</Content><Format>Tabular</Format></PropertyList></Properties></Discover>
+</soapenv:Body></soapenv:Envelope>

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">
+<soapenv:Body><Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command>
+<Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine" AllowOverwrite="true"><ObjectDefinition>
+<Database><ID>HelloWorld</ID><Name>HelloWorld</Name>
+<DataSources><DataSource><ID>Warehouse</ID><Name>Warehouse</Name>
+<ConnectionString>JdbcUrl=jdbc:postgresql://managed-warehouse:5432/hello_world;JdbcDriver=org.postgresql.Driver;User ID=cubitus_test;Password=__WAREHOUSE_PASSWORD__</ConnectionString>
+</DataSource></DataSources>
+<DataSourceViews><DataSourceView><ID>HelloWorldDsv</ID><Name>Hello World DSV</Name><DataSourceID>Warehouse</DataSourceID><Schema>
+<xsd:schema xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata" xmlns:msprop="urn:schemas-microsoft-com:xml-msprop">
+<xsd:element name="HelloWorldSet" msdata:IsDataSet="true"><xsd:complexType><xsd:choice minOccurs="0" maxOccurs="unbounded">
+<xsd:element name="Product" msprop:DbSchemaName="public" msprop:DbTableName="dim_product" msprop:FriendlyName="p"><xsd:complexType><xsd:sequence>
+<xsd:element name="product_id" type="xsd:int"/><xsd:element name="product_name" type="xsd:string"/>
+</xsd:sequence></xsd:complexType></xsd:element>
+<xsd:element name="SalesFact" msprop:DbSchemaName="public" msprop:DbTableName="fact_sales" msprop:FriendlyName="f"><xsd:complexType><xsd:sequence>
+<xsd:element name="row_id" type="xsd:int"/><xsd:element name="product_id" type="xsd:int"/>
+<xsd:element name="quantity" type="xsd:int"/><xsd:element name="amount" type="xsd:decimal"/>
+</xsd:sequence></xsd:complexType></xsd:element>
+</xsd:choice></xsd:complexType>
+<xsd:unique name="ProductKey" msdata:PrimaryKey="true"><xsd:selector xpath=".//Product"/><xsd:field xpath="product_id"/></xsd:unique>
+<xsd:unique name="SalesFactKey" msdata:PrimaryKey="true"><xsd:selector xpath=".//SalesFact"/><xsd:field xpath="row_id"/></xsd:unique>
+<xsd:keyref name="SalesProduct" refer="ProductKey" msprop:JoinType="Inner"><xsd:selector xpath=".//SalesFact"/><xsd:field xpath="product_id"/></xsd:keyref>
+</xsd:element></xsd:schema></Schema></DataSourceView></DataSourceViews>
+<Dimensions><Dimension><ID>Product</ID><Name>Product</Name><DataSourceViewID>HelloWorldDsv</DataSourceViewID>
+<Attributes><Attribute><ID>ProductName</ID><Name>Product Name</Name><KeyColumns><KeyColumn><DataType>Integer</DataType><Source xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ColumnBinding"><TableID>Product</TableID><ColumnID>product_id</ColumnID></Source></KeyColumn></KeyColumns>
+<NameColumn><DataType>String</DataType><Source xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ColumnBinding"><TableID>Product</TableID><ColumnID>product_name</ColumnID></Source></NameColumn></Attribute></Attributes>
+<Hierarchies><Hierarchy><ID>ProductHierarchy</ID><Name>Product</Name><AllMemberName>All Products</AllMemberName><Levels><Level><ID>ProductLevel</ID><Name>Product</Name><SourceAttributeID>ProductName</SourceAttributeID></Level></Levels></Hierarchy></Hierarchies>
+</Dimension></Dimensions>
+<Cubes><Cube><ID>Sales</ID><Name>Sales</Name><DataSourceViewID>HelloWorldDsv</DataSourceViewID>
+<Dimensions><Dimension><ID>Product</ID><Name>Product</Name><DimensionID>Product</DimensionID></Dimension></Dimensions>
+<MeasureGroups><MeasureGroup><ID>SalesGroup</ID><Name>Sales</Name><Measures>
+<Measure><ID>SalesAmount</ID><Name>Sales Amount</Name><AggregateFunction>Sum</AggregateFunction><DataType>Currency</DataType><FormatString>0.00</FormatString><Source xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ColumnBinding"><TableID>SalesFact</TableID><ColumnID>amount</ColumnID></Source></Measure>
+<Measure><ID>Quantity</ID><Name>Quantity</Name><AggregateFunction>Sum</AggregateFunction><DataType>Integer</DataType><Source xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ColumnBinding"><TableID>SalesFact</TableID><ColumnID>quantity</ColumnID></Source></Measure>
+</Measures><Dimensions><Dimension><CubeDimensionID>Product</CubeDimensionID><Attributes><Attribute><AttributeID>ProductName</AttributeID><KeyColumns><KeyColumn><Source xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="ColumnBinding"><TableID>SalesFact</TableID><ColumnID>product_id</ColumnID></Source></KeyColumn></KeyColumns></Attribute></Attributes></Dimension></Dimensions>
+<Source xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="TableBinding"><DataSourceID>Warehouse</DataSourceID><DataSourceViewID>HelloWorldDsv</DataSourceViewID><TableID>SalesFact</TableID></Source>
+</MeasureGroup></MeasureGroups>
+<CubePermissions>
+<CubePermission><ID>AdminReadSales</ID><Name>Administrator Sales Access</Name><RoleID>AdminReaders</RoleID><Read>Allowed</Read><DimensionPermissions>
+<DimensionPermission xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CubeDimensionPermission"><ID>AdminReadProduct</ID><Name>Administrator Product Access</Name><CubeDimensionID>Product</CubeDimensionID><Read>Allowed</Read></DimensionPermission>
+</DimensionPermissions></CubePermission>
+<CubePermission><ID>WidgetReadSales</ID><Name>Widget Sales Access</Name><RoleID>WidgetAccess</RoleID><Read>Allowed</Read><DimensionPermissions>
+<DimensionPermission xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CubeDimensionPermission"><ID>WidgetReadProduct</ID><Name>Widget Product Access</Name><CubeDimensionID>Product</CubeDimensionID><Read>Allowed</Read><AttributePermissions>
+<AttributePermission><ID>WidgetMembers</ID><Name>Widget Members</Name><AttributeID>ProductName</AttributeID><Read>Allowed</Read><AllowedSet>{[Product.Product Name].[Product Name].&amp;[1]}</AllowedSet><VisualTotals>true</VisualTotals></AttributePermission>
+</AttributePermissions></DimensionPermission></DimensionPermissions></CubePermission>
+<CubePermission><ID>GadgetReadSales</ID><Name>Gadget Sales Access</Name><RoleID>GadgetAccess</RoleID><Read>Allowed</Read><DimensionPermissions>
+<DimensionPermission xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CubeDimensionPermission"><ID>GadgetReadProduct</ID><Name>Gadget Product Access</Name><CubeDimensionID>Product</CubeDimensionID><Read>Allowed</Read><AttributePermissions>
+<AttributePermission><ID>GadgetMembers</ID><Name>Gadget Members</Name><AttributeID>ProductName</AttributeID><Read>Allowed</Read><DeniedSet>{[Product.Product Name].[Product Name].&amp;[1]}</DeniedSet><VisualTotals>false</VisualTotals></AttributePermission>
+</AttributePermissions></DimensionPermission></DimensionPermissions></CubePermission>
+<CubePermission><ID>SafeReadSales</ID><Name>Safe Sales Access</Name><RoleID>SafeAccess</RoleID><Read>Allowed</Read><DimensionPermissions>
+<DimensionPermission xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="CubeDimensionPermission"><ID>SafeReadProduct</ID><Name>Safe Product Access</Name><CubeDimensionID>Product</CubeDimensionID><Read>Allowed</Read><AttributePermissions>
+<AttributePermission><ID>SafeMembers</ID><Name>Safe Members</Name><AttributeID>ProductName</AttributeID><Read>Allowed</Read><AllowedSet>{[Product.Product Name].[Product Name].&amp;[2]}</AllowedSet><VisualTotals>true</VisualTotals></AttributePermission>
+</AttributePermissions></DimensionPermission></DimensionPermissions></CubePermission>
+</CubePermissions>
+</Cube></Cubes>
+<Roles>
+<Role><ID>AdminReaders</ID><Name>Admin Readers</Name><Members><Member><Name>__ADMIN_SUBJECT__</Name></Member></Members></Role>
+<Role><ID>MetadataReaders</ID><Name>Metadata Readers</Name><Members><Member><Name>11111111-1111-1111-1111-111111111111</Name></Member></Members></Role>
+<Role><ID>WidgetAccess</ID><Name>Widget Access</Name><Members><Member><Name>11111111-1111-1111-1111-111111111111</Name></Member><Member><Name>33333333-3333-3333-3333-333333333333</Name></Member></Members></Role>
+<Role><ID>GadgetAccess</ID><Name>Gadget Access</Name><Members><Member><Name>22222222-2222-2222-2222-222222222222</Name></Member><Member><Name>33333333-3333-3333-3333-333333333333</Name></Member></Members></Role>
+<Role><ID>SafeAccess</ID><Name>Safe Access</Name><Members><Member><Name>33333333-3333-3333-3333-333333333333</Name></Member></Members></Role>
+</Roles>
+<DatabasePermissions>
+<DatabasePermission><ID>ManageHelloWorld</ID><Name>Manage Hello World</Name><RoleID>AdminReaders</RoleID><Administer>true</Administer><ReadDefinition>Allowed</ReadDefinition><Process>true</Process></DatabasePermission>
+<DatabasePermission><ID>ReadHelloWorldDefinition</ID><Name>Read Hello World Definition</Name><RoleID>MetadataReaders</RoleID><Administer>false</Administer><ReadDefinition>Allowed</ReadDefinition><Process>false</Process></DatabasePermission>
+</DatabasePermissions>
+</Database></ObjectDefinition></Create>
+</Command><Properties><PropertyList/></Properties></Execute></soapenv:Body></soapenv:Envelope>

@@ -21,16 +21,44 @@ if (exec 3<>/dev/tcp/127.0.0.1/"$CUBITUS_HOST_PORT") 2>/dev/null; then
 fi
 
 project="cubitus-acceptance-$$-$RANDOM"
-tmp=$(mktemp -d)
+tmp=$(mktemp -d /tmp/cubitus-container.XXXXXXXX)
 override="$tmp/compose.secret.yaml"
 
+write_external_override() {
+  local probe_file=${1:-}
+  {
+    printf '%s\n' \
+      'services:' \
+      '  cubitus:' \
+      '    environment: !override' \
+      '      CUBITUS_METADATA_MODE: external' \
+      '      CUBITUS_OIDC_ISSUER: http://localhost:${KEYCLOAK_HOST_PORT:-18081}/realms/cubitus' \
+      '      CUBITUS_OIDC_AUDIENCE: cubitus' \
+      '      CUBITUS_OIDC_JWS_ALGORITHMS: RS256' \
+      '      CUBITUS_OIDC_JWKS_URI: http://keycloak:8080/realms/cubitus/protocol/openid-connect/certs' \
+      '    depends_on: !override {}' \
+      '    volumes: !override []'
+    if test -n "$probe_file"; then
+      printf '%s\n' \
+        '    secrets: !override' \
+        '      - source: cubitus_probe' \
+        '        target: cubitus_probe' \
+        'secrets:' \
+        '  cubitus_probe:' \
+        "    file: $probe_file"
+    else
+      printf '%s\n' '    secrets: !override []'
+    fi
+  } > "$override"
+}
+write_external_override
+
+compose() {
+  docker compose -p "$project" -f compose.yaml -f "$override" "$@"
+}
+
 compose_down() {
-  local -a compose_files=(-f compose.yaml)
-  if test -f "$override"; then
-    compose_files+=(-f "$override")
-  fi
-  docker compose -p "$project" "${compose_files[@]}" down \
-    --volumes --remove-orphans
+  compose down --volumes --remove-orphans
 }
 
 best_effort_cleanup() {
@@ -65,16 +93,25 @@ checked_cleanup() {
     return 1
   fi
 
+  remaining_volumes=$(docker volume ls -q \
+    --filter "label=com.docker.compose.project=$project")
+  if test -n "$remaining_volumes"; then
+    echo "Compose cleanup left project volumes for $project" >&2
+    docker volume ls \
+      --filter "label=com.docker.compose.project=$project" >&2
+    return 1
+  fi
+
   rm -rf "$tmp"
   test ! -e "$tmp"
 }
 
 trap cleanup_on_exit EXIT
 
-evidence=/tmp/cubitus-docker-maven-home/evidence
+evidence="$tmp/evidence"
 mkdir -p "$evidence"
 set -o pipefail
-docker compose --progress plain -p "$project" build --pull --no-cache \
+compose --progress plain build --pull --no-cache cubitus \
   2>&1 | tee "$evidence/compose-build.log"
 grep -Fq 'maven:3.9.16-eclipse-temurin-17-noble' \
   "$evidence/compose-build.log"
@@ -82,9 +119,9 @@ grep -Fq 'tomcat:10.1.59-jre17-temurin-noble' \
   "$evidence/compose-build.log"
 grep -Fq 'mvn -pl server -am clean package' \
   "$evidence/compose-build.log"
-docker compose -p "$project" up -d
+compose up -d cubitus
 
-container_id=$(docker compose -p "$project" ps -q cubitus)
+container_id=$(compose ps -q cubitus)
 test -n "$container_id"
 
 published=$(docker inspect --format \
@@ -99,7 +136,7 @@ until curl --fail --silent --connect-timeout 2 --max-time 3 \
   --output /dev/null \
   "$endpoint/health"; do
   if (( SECONDS >= deadline )); then
-    docker compose -p "$project" logs --no-color > "$tmp/startup.log" \
+    compose logs --no-color cubitus > "$tmp/startup.log" \
       2>&1 || true
     cat "$tmp/startup.log" >&2
     exit 1
@@ -133,7 +170,7 @@ awk 'BEGIN { RS = "</servlet-mapping>"; health = 0; xmla = 0 }
   /<url-pattern>\/xmla<\/url-pattern>/ { xmla = 1 }
   END { exit(health && xmla ? 0 : 1) }' "$tmp/web.xml"
 
-docker compose -p "$project" exec -T cubitus sh -c '
+compose exec -T cubitus sh -c '
   set -eu
 
   test "$(id -u)" = 10001
@@ -270,7 +307,7 @@ docker compose -p "$project" exec -T cubitus sh -c '
   test -z "$banned_directories"
 '
 
-docker compose -p "$project" logs --no-color > "$tmp/logs-before"
+compose logs --no-color cubitus > "$tmp/logs-before"
 degraded_before=$(grep -Fc 'XMLA endpoint is in degraded mode' \
   "$tmp/logs-before" || true)
 severity_pattern='(^|[[:space:]|])(WARN|ERROR)([[:space:]|:]|$)'
@@ -294,7 +331,7 @@ for request_number in 1 2; do
   test ! -s "$tmp/xmla-body-$request_number"
 done
 
-docker compose -p "$project" logs --no-color > "$tmp/logs-after"
+compose logs --no-color cubitus > "$tmp/logs-after"
 degraded_after=$(grep -Fc 'XMLA endpoint is in degraded mode' \
   "$tmp/logs-after" || true)
 warn_error_after=$(grep -Ec "$severity_pattern" "$tmp/logs-after" || true)
@@ -317,21 +354,10 @@ test "$(docker inspect --format '{{.State.ExitCode}}' \
 secret_file="$tmp/cubitus_probe"
 printf '%s' 'cubitus-secret-permission-probe' > "$secret_file"
 chmod 0444 "$secret_file"
-printf '%s\n' \
-  'services:' \
-  '  cubitus:' \
-  '    secrets:' \
-  '      - source: cubitus_probe' \
-  '        target: cubitus_probe' \
-  'secrets:' \
-  '  cubitus_probe:' \
-  "    file: $secret_file" \
-  > "$override"
+write_external_override "$secret_file"
 
-docker compose -p "$project" -f compose.yaml -f "$override" \
-  up -d --force-recreate cubitus
-docker compose -p "$project" -f compose.yaml -f "$override" \
-  exec -T cubitus sh -c '
+compose up -d --force-recreate cubitus
+compose exec -T cubitus sh -c '
     test "$(id -u)" = 10001
     test "$(id -g)" = 10001
     test -r /run/secrets/cubitus_probe

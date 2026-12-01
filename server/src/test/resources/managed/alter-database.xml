@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><Execute xmlns="urn:schemas-microsoft-com:xml-analysis"><Command>
+<Alter xmlns="http://schemas.microsoft.com/analysisservices/2003/engine" AllowCreate="false" ObjectExpansion="ObjectProperties"><Object><DatabaseID>HelloWorld</DatabaseID></Object><ObjectDefinition><Database><ID>HelloWorld</ID><Name>HelloWorld Renamed</Name></Database></ObjectDefinition></Alter>
+</Command><Properties><PropertyList/></Properties></Execute></soapenv:Body></soapenv:Envelope>

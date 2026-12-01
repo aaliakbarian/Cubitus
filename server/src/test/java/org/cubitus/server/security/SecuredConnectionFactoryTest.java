@@ -220,6 +220,33 @@ public class SecuredConnectionFactoryTest {
         verifyNoInteractions(connection, resolver);
     }
 
+    @Test public void managedCatalogUsesIssuerQualifiedCurrentDatabaseAuthorizationBeforeDelegate() throws Exception {
+        var database = new java.util.UUID(0, 41);
+        var managedResolver = new CatalogRoleResolver((identity, db, version) -> {
+            assertEquals(new org.cubitus.server.authorization.PrincipalIdentity("https://issuer.example", "Subject-A"), identity);
+            assertEquals(database, db); assertEquals(7, version);
+            verifyNoInteractions(delegate);
+            return new CatalogRoleResolver.ResolvedAuthorization(identity, db, version,
+                List.of("Readers", "Auditors"), java.util.Set.of());
+        });
+        var managed = new SecuredConnectionFactory(delegate, managedResolver,
+            (catalog, schemaName) -> new SecuredConnectionFactory.ManagedCatalog(database, 7));
+        assertSame(connection, open(managed, new Properties()));
+        verify(connection).setRoleNames(List.of("Readers", "Auditors"));
+        verify(connection).getMondrianConnection();
+    }
+
+    @Test public void managedUnknownCatalogAndZeroRolesDenyBeforeDelegate() {
+        var database = new java.util.UUID(0, 41);
+        var managedResolver = new CatalogRoleResolver((identity, db, version) ->
+            new CatalogRoleResolver.ResolvedAuthorization(identity, db, version, List.of(), java.util.Set.of()));
+        assertThrows(AccessDeniedException.class, () -> open(new SecuredConnectionFactory(delegate, managedResolver,
+            (catalog, schemaName) -> null), new Properties()));
+        assertThrows(AccessDeniedException.class, () -> open(new SecuredConnectionFactory(delegate, managedResolver,
+            (catalog, schemaName) -> new SecuredConnectionFactory.ManagedCatalog(database, 7)), new Properties()));
+        verifyNoInteractions(delegate);
+    }
+
     private OlapConnection open(SecuredConnectionFactory secured, Properties properties) throws SQLException {
         try (RequestSecurityContext.Scope scope = RequestSecurityContext.open(context)) {
             return secured.getConnection("catalog", "schema", null, properties);

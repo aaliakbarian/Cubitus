@@ -1,7 +1,10 @@
 # Docker XMLA server operations
 
-The Docker Compose service runs the Cubitus XMLA web application on Tomcat 10.1
-and Java 17. It starts without a datasource file in a controlled degraded mode.
+The Docker Compose application runs the Cubitus XMLA web application on Tomcat
+10.1 and Java 17. Its product/default mode uses PostgreSQL as the authoritative
+managed metadata store. The earlier `datasources.xml` plus external Mondrian
+catalog path remains an explicit, read-only compatibility mode for inherited
+and acceptance regressions.
 
 ## Build
 
@@ -13,7 +16,49 @@ docker compose build --pull --no-cache
 
 ## Start and logs
 
-The default stack starts only Cubitus. Start it in the background:
+The default stack starts Cubitus and its internal metadata PostgreSQL. Before
+startup, create these operator-owned files outside the repository:
+
+- metadata PostgreSQL password;
+- metadata AES-GCM master key, exactly `v<positive-version>:<canonical-base64-32-byte-key>`;
+- permanent bootstrap Cubitus administrator password;
+- temporary Keycloak bootstrap administrator password.
+
+For a clean local development volume, the permanent administrator must first be
+provisioned through the `security` profile. Also create the profile's Keycloak
+database password and deterministic test-user password files, then point Compose
+at every file without placing values in a committed `.env`:
+
+```bash
+export CUBITUS_METADATA_PASSWORD_FILE=/srv/cubitus/secrets/metadata-password
+export CUBITUS_METADATA_MASTER_KEY_FILE=/srv/cubitus/secrets/metadata-master-key
+export CUBITUS_BOOTSTRAP_PASSWORD_FILE=/srv/cubitus/secrets/bootstrap-user-password
+export CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE=/srv/cubitus/secrets/keycloak-admin-password
+export CUBITUS_KEYCLOAK_DB_PASSWORD_FILE=/srv/cubitus/secrets/keycloak-db-password
+export CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE=/srv/cubitus/secrets/subject-a-password
+export CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE=/srv/cubitus/secrets/subject-b-password
+export CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE=/srv/cubitus/secrets/subject-c-password
+export CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE=/srv/cubitus/secrets/subject-d-password
+docker compose --profile security up -d
+```
+
+On later starts, an already persisted bootstrap administrator is not silently
+replaced from changed bootstrap settings. The default topology can use an
+operator-provided production Keycloak URI instead of the development profile;
+`docker compose up -d` still starts only Cubitus and metadata PostgreSQL.
+Because the base Compose file contains development issuer, JWKS, realm, and
+admin endpoint settings, production deployments must replace those values in
+an operator Compose override rather than relying on the development defaults.
+
+The master-key file must be a regular, non-symlink file with mode `0400`, owned
+so runtime UID `10001` can read it. Every other file-backed secret consumed by
+Cubitus must likewise be readable by UID `10001`; Keycloak secret files must be
+readable by its runtime UID `1000`. Prefer separate owner-only copies when two
+services need the same value instead of making one file broadly readable.
+Password files must not be passed in command-line arguments or committed.
+Metadata PostgreSQL is project-internal, has no published host port, uses the
+durable `metadata-data` volume, and must not be confused with a ROLAP warehouse.
+Cubitus waits for its native `pg_isready` healthcheck before managed startup.
 
 ```bash
 docker compose up -d
@@ -37,8 +82,9 @@ Follow its logs with:
 docker compose logs -f cubitus
 ```
 
-Changes to datasource or catalog configuration require a container restart;
-hot reload is not supported.
+Managed XMLA DDL publishes new compiled model generations without requiring a
+physical schema file. External catalog compatibility files still require a
+container restart; hot reload of those files is not supported.
 
 ## Default endpoints
 
@@ -60,15 +106,20 @@ disallowed-algorithm token returns HTTP 401 with a `WWW-Authenticate: Bearer`
 challenge. `GET /health` remains public liveness and never performs OIDC or
 datasource readiness work.
 
-When datasource configuration is missing or unreadable, the application stays
-up in degraded mode. An authenticated `POST /xmla` reaches the existing HTTP
-503 response with the plain-text body:
+In external catalog compatibility mode, missing or unreadable datasource
+configuration leaves the application in controlled degraded mode. An
+authenticated `POST /xmla` reaches the existing HTTP 503 response with the
+plain-text body:
 
 ```text
 Cubitus XMLA service is unavailable: datasource configuration is missing or unreadable.
 ```
 
-## Datasource configuration
+## External catalog compatibility mode
+
+The following configuration applies only when `CUBITUS_METADATA_MODE=external`.
+It is not a second managed metadata source, cannot be administered by Phase 3
+DDL, and must not compete with PostgreSQL-managed database names.
 
 The server uses the first nonblank datasource path in this precedence order:
 
@@ -91,6 +142,9 @@ override with mounts shaped like these:
 ```yaml
 services:
   cubitus:
+    environment:
+      CUBITUS_METADATA_MODE: external
+      CUBITUS_DATASOURCES: /opt/cubitus/config/datasources.xml
     volumes:
       - /srv/cubitus/config/datasources.xml:/opt/cubitus/config/datasources.xml:ro
       - /srv/cubitus/config/catalogs:/opt/cubitus/config/catalogs:ro
@@ -100,7 +154,7 @@ Catalog definitions should use normalized file URIs for externally mounted
 catalog XML, such as `file:/opt/cubitus/config/catalogs/Sales.xml`. Do not put
 credentials in catalog XML.
 
-## Docker Compose secret
+## External catalog Compose secret
 
 If the datasource file contains credentials, treat the complete file as an
 operator-managed secret. Do not commit it, put it in the repository or Docker
@@ -146,7 +200,10 @@ Authentication is lazy: Cubitus starts and `/health` remains usable while the
 issuer is unavailable. Nimbus caches known JWKs for a bounded period, so an
 already known key can continue to validate during a short outage. An unknown
 key triggers a bounded refresh and fails closed when refresh is unavailable.
-Restart Cubitus after changing OIDC settings or catalog role membership.
+Restart Cubitus after changing OIDC settings or external-catalog role
+membership. PostgreSQL-managed security changes increment `security_version`
+and are re-resolved no later than the next bearer-authenticated request; an old
+XMLA SessionId never preserves revoked access.
 
 The validated token subject is matched exactly and case-sensitively against
 Mondrian `<RoleMember name="...">` entries in the selected catalog. Leading or
@@ -170,34 +227,42 @@ every HTTP request in the exchange must carry a bearer token.
 
 ## Optional Keycloak development profile
 
-The default `docker compose up` remains Cubitus-only. The optional `security`
-profile adds exact image `quay.io/keycloak/keycloak:26.8.2` in `start-dev
---import-realm` mode:
+The default `docker compose up` starts Cubitus and metadata PostgreSQL. The
+optional `security` profile also starts exact image
+`quay.io/keycloak/keycloak:26.8.2` in `start-dev --import-realm` mode and its
+separate PostgreSQL database:
 
 ```bash
 server/src/test/scripts/verify-security.sh
 ```
 
 That verifier is the supported generated-credential path. For manual profile
-startup, securely export all of the following temporary values before running
-`KEYCLOAK_HOST_PORT=18081 docker compose --profile security up -d`:
+startup, securely provide the file-backed variables shown in **Start and logs**
+before running `KEYCLOAK_HOST_PORT=18081 docker compose --profile security up
+-d`. The profile-specific variables are:
 
 - `KC_BOOTSTRAP_ADMIN_USERNAME`
-- `KC_BOOTSTRAP_ADMIN_PASSWORD`
-- `CUBITUS_TEST_SUBJECT_A_PASSWORD`
-- `CUBITUS_TEST_SUBJECT_B_PASSWORD`
-- `CUBITUS_TEST_SUBJECT_C_PASSWORD`
-- `CUBITUS_TEST_SUBJECT_D_PASSWORD`
+- `CUBITUS_KEYCLOAK_ADMIN_PASSWORD_FILE`
+- `CUBITUS_KEYCLOAK_DB_PASSWORD_FILE`
+- `CUBITUS_TEST_SUBJECT_A_PASSWORD_FILE`
+- `CUBITUS_TEST_SUBJECT_B_PASSWORD_FILE`
+- `CUBITUS_TEST_SUBJECT_C_PASSWORD_FILE`
+- `CUBITUS_TEST_SUBJECT_D_PASSWORD_FILE`
 
 `KEYCLOAK_HOST_PORT` defaults to `18081`; the mapping remains
 `127.0.0.1:<host-port>:8080`. Keycloak management port `9000` and any future
-internal infrastructure remain unexposed. The profile has a 1 GiB memory
-budget, no permanent database or volume, no global container/network name, and
-does not become a Cubitus startup dependency. `start-dev` and the committed
+internal infrastructure remain unexposed. Keycloak has a 1 GiB development
+memory budget and its PostgreSQL has a 512 MiB budget. Neither has a global
+container/network name, and Keycloak does not become a normal Cubitus startup
+dependency. `start-dev` and the committed
 credential-free realm/client/users are development and acceptance aids only;
 production must use a production Keycloak deployment and secret lifecycle.
 
-The realm fixture contains no credential values. Do not commit the required
+The realm fixture contains no credential values. The `security` profile also
+starts a separate internal `keycloak-postgres` service and durable
+`keycloak-data` volume. Its database/user and durability boundary remain
+independent from Cubitus managed metadata even though both services use the
+same exact PostgreSQL image. Do not commit the required
 temporary values or a credential-bearing `.env`, and unset manually exported
 values after teardown. `verify-security.sh` generates them per run, stores responses and configuration
 under a mode-0700 temporary directory, redacts diagnostics, and removes all
@@ -208,29 +273,68 @@ through checked teardown.
 
 Use Docker and Compose for project-specific infrastructure when practical,
 instead of installing services directly in WSL. The default stack uses the
-implicit project-scoped network, has no global container or network names, and
-has no product volumes. Avoid unnecessary WSL-wide mutable state.
+implicit project-scoped network and has no global container or network names.
+Its approved durable volumes are `metadata-data` and, with the security profile,
+`keycloak-data`. Avoid unnecessary WSL-wide mutable state.
 
-Future internal services remain unexposed unless direct host access is required;
+Internal services remain unexposed unless direct host access is required;
 APIs and UIs needing manual inspection use only necessary localhost publications.
-Keycloak is available only through the explicit Phase 2 development profile.
-Later services arrive with the phases that consume and validate them: OpenResty
-in Phase 4, permanent PostgreSQL in Phase 6, and Redis in Phase 8. None is part
-of the default stack.
+Keycloak is available only through the explicit development profile. Metadata
+PostgreSQL is a real managed-runtime dependency; the ROLAP acceptance warehouse
+is not. Later services arrive only with the phases that consume them.
 
 `/health` is liveness only. Later services receive appropriate service-native
 healthchecks when needed, and healthy-service dependencies must reflect real
 runtime dependencies. The current service has no invented CPU or memory limits
 and no restart policy. Later resource-heavy services need workload-based budgets;
-restart policies are chosen deliberately for the target environment.
+restart policies are chosen deliberately for the target environment. The 512 MiB
+metadata PostgreSQL limit is an explicit development budget, not a universal
+production sizing recommendation.
 
 External images use precise tags, never `latest` or floating major-only or
 major/minor-only tags. Digest pinning is not required in this phase; version
 changes are deliberate and reviewed. Add persistent volumes only for approved
 services with durable state and defined creation, retention, migration, backup,
-and teardown policies. The Hello-World data volume is disposable test-only
-infrastructure. Test cleanup removes its containers, network, volume, temporary
+and teardown policies. Operators own backup and restore of `metadata-data` and
+must back it up before software upgrades. Ordered, checksummed SQL migrations run
+under a PostgreSQL advisory lock at managed startup; they are product upgrade
+infrastructure, not customer OLAP model history. The Hello-World data volume is
+disposable test-only infrastructure. Test cleanup removes its containers,
+network, volume, temporary
 configuration, credentials, logs, and responses on success or failure.
+
+## Managed metadata, publication, and JDBC sources
+
+PostgreSQL stores stable management IDs, definitions, operational permissions,
+encrypted JDBC credentials, database `model_version` and `security_version`,
+major-object definition versions, and structured metadata changes. Managed
+definitions compile to ordinary Mondrian catalog content in memory; Mondrian
+does not query Cubitus metadata tables and no generated schema file is required.
+A committed DDL transaction publishes a version-sensitive generation for new
+connections. Existing sessions may remain pinned to an older ordinary model
+generation, while security changes are enforced on their next authenticated
+request (or the session is invalidated when it cannot be safely rebound).
+
+Managed JDBC credentials use AES-GCM with a unique nonce and associated data;
+only ciphertext, algorithm/format version, key version, and credential identity
+metadata are stored in PostgreSQL. Public metadata and discovery omit secrets,
+JDBC credentials, and internal backing-cube identities. Phase 3 ROLAP permits
+exactly one executable DataSource per queryable managed Database and provides no
+cross-source federation. `Create` and `Alter` validate definitions offline: a
+warehouse need not be reachable for metadata to commit. Live connection testing
+is an explicit internal `DataSourceConnectionTester` operation for acceptance
+and future management clients, not an XMLA DDL command.
+
+Managed static `AllowedSet`/`DeniedSet` grants are compiled to native Mondrian
+member grants. Supported managed catalogs use request-fresh native schemas and
+role-aware readers (`UseSchemaPool=false` only for that managed static-grant
+path) so changed source members are re-resolved for each request. A missing
+allowed member grants no access. A missing denied member conservatively excludes
+that affected role; if no safe applicable role remains, the request receives
+HTTP 403. Persisted grants are not rewritten, and the runtime does not enable a
+global `IgnoreInvalidMembers`. This safety model costs repeated schema/member
+loading and does not promise an arbitrary concurrent warehouse transaction
+snapshot. Ordinary compiled-model generation pinning remains a separate concern.
 
 ## Verification
 
@@ -325,3 +429,26 @@ the original exact `85.00/12`, `25.00/5`, and `60.00/7` warehouse results.
 Responses are parsed structurally with Python standard-library XML and Decimal;
 numeric XML fragments are never accepted by grep. All waits are bounded and all
 resources and temporary credentials are removed on success, failure, or signal.
+
+## Managed XMLA DDL acceptance
+
+Run the Phase 3 managed-mode acceptance from the repository root:
+
+```bash
+server/src/test/scripts/verify-managed-ddl.sh
+```
+
+It generates all credentials and its AES-GCM master key beneath one mode-0700
+temporary root, selects collision-safe localhost ports, builds with `--pull
+--no-cache`, and checks the strict mode-0400 master-key mount as UID 10001. The
+acceptance covers clean migrations, idempotent bootstrap, incremental and
+full-subtree `Create`/`Alter`/`Delete`, rollback faults, four
+`DISCOVER_XML_METADATA` expansions, public Cube/MeasureGroup/Measure discovery,
+operational permissions, immutable Administrators bootstrap membership, static
+Allowed/Denied grants, hidden generated backing cubes, model generation pinning,
+next-request security revocation, sessions, offline DataSource persistence,
+encrypted-at-rest credentials, restart durability, and exact role-specific MDX
+cells. Responses are parsed structurally; neither secrets nor internal adapter
+identities are accepted in public metadata. Checked teardown removes project
+containers, networks, volumes, generated credentials/configuration, tokens,
+responses, logs, and the temporary root on success, failure, or signal.
