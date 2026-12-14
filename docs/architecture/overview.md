@@ -1,8 +1,10 @@
 # Cubitus architecture overview
 
 This public overview separates the implemented Phase 0–3 foundation from the
-approved target architecture. Phase 4 is in product UI/UX design; no REST API,
-Nginx gateway or browser Studio is currently implemented. See the
+approved target architecture. Phase 4 architecture and Studio design were
+approved on December 13, 2026; production implementation has not started.
+The REST API, Nginx gateway, browser Studio and managed semantic extensions below
+are targets requiring implementation and verification. See the
 [roadmap](../roadmap.md) for exact phase titles and tracking links.
 
 ## Implemented architecture
@@ -137,22 +139,106 @@ Redis: future versioned semantic/query cache, not physical storage ownership
 
 ### Phase 4: Studio and REST
 
-Standard Nginx replaces the earlier OpenResty/Lua proposal. REST runs natively
-in the existing Java server and calls the same services as XMLA; it is not a
-SOAP-to-REST translation engine or an alternative permission system.
+The following are approved Phase 4 targets. Exact dependency releases, REST
+contracts and native compatibility still require technical specification and
+verification; architecture approval does not establish runtime support.
 
-Deliver UI-driven vertical slices using React, TypeScript, Vite, MUI, React Flow
-for DSV and Monaco, with internationalization from the start. The approved
-workspace is single-page, with one active designer, left Explorer, contextual
-actions, a temporary right panel and internal designer tabs. DSV Diagram and
-Tree both have search; Diagram offers column drag-and-drop relationships and
-Tree an explicit Add Relationship action. Detailed Dimension Designer UI/UX
-remains the next product-design task and is not designed by this overview.
+#### Shared Java services and deployment
 
-Browser-local SQLite is for temporary design drafts only, never credentials or
-tokens. It is not authoritative metadata or Phase 22 model history. Individual
-save and atomic Save All for one database use optimistic concurrency and
-dependency-aware validation through the server publication boundary.
+Standard Nginx is the normal entry point for Studio, REST and XMLA. Jersey
+provides Java-native REST in the existing Java 17/Tomcat WAR, with Jackson DTOs,
+OpenAPI 3.1, Swagger UI and initial developer documentation. REST and XMLA share
+authentication, authorization, metadata, validation, publication and secured
+query services. Neither adapter adds a separate query or permission engine.
+
+Managed identity deployment comprises Nginx, Cubitus, metadata PostgreSQL,
+Keycloak and its independent PostgreSQL database. External identity deployment
+comprises Nginx, Cubitus and metadata PostgreSQL, integrating an existing
+Keycloak deployment; identity brokering is optional. These profiles are targets,
+not the current Compose configuration described above. Preserve the canonical
+issuer and exact `(issuer, sub)` memberships, protected bootstrap administration
+and separate operational/query permissions. Browser login uses authorization
+code with PKCE and memory-only tokens. Keycloak roles/groups do not grant OLAP
+permissions. PostgreSQL and management endpoints remain internal or restricted.
+
+#### Studio, drafts and publication
+
+React, TypeScript, Vite, MUI, React Flow and Monaco form one responsive Studio
+for desktop, tablet and mobile authoring, with internationalization from the
+start. URL-driven React Router navigation supports guarded Back/Forward and
+direct entry independently of semantic Undo/Redo. The workspace has one active
+designer, a left Explorer, contextual actions, a temporary properties panel and
+tab-free collapsible designer cards; browsers, editors and wizards use dedicated
+pages. DSV Diagram and Tree views support search and relationship authoring,
+including non-drag alternatives.
+
+Official SQLite WASM with OPFS stores non-secret local design drafts, with one
+worker and local storage owner. Committed draft edits are retained across browser
+closure or crash, subject to browser storage availability. One dirty database
+is allowed per authenticated local workspace; other users/devices may draft
+independently. PostgreSQL remains authoritative. Credentials, tokens, arbitrary
+MDX/XMLA buffers and warehouse results must not enter persistent drafts. Raw
+script buffers and results remain in memory. Recovery rechecks authorization;
+there is no server draft store or global editing lock.
+
+Unified Pending Changes selects semantic net changes, expands required
+dependencies, validates the exact candidate and publishes the selected set
+atomically for one database. Strong revision checks reject stale publication;
+there is no automatic merge. Metadata, versions and a durable outcome receipt
+commit together. Unknown outcomes are recovered before retry or local draft
+reconciliation; post-commit runtime activation failures are distinguished from
+transaction rollback. Only confirmed published changes are removed from drafts.
+
+#### Native semantic extensions
+
+Ordinary DSV relationships become directed foreign-key-to-declared-key edges.
+Structural validation permits disconnected components and constellation graphs;
+consumer validation requires unique supported paths and exact fact/FK/attribute
+bindings. It rejects directed cycles, ambiguity and unsupported join shapes.
+Logical key declarations do not prove physical warehouse integrity. Structural
+publication remains independent of warehouse connectivity.
+
+Basic parent-child dimensions use standard explicit Key/Parent attributes and
+a distinct recursive self-reference excluded from ordinary join traversal.
+The initial subset uses explicit supported root behavior and hidden data members,
+subject to native equivalence tests; non-leaf own facts must still contribute.
+Advanced Account semantics and managed closure-table evaluation remain Phase 10.
+
+Mixed-granularity Measure Groups bind each fact foreign key to the selected
+dimension attribute's relation/key. Public Cube to VirtualCube and Measure Group
+to hidden backing Cube mappings remain unchanged. Preserve canonical public
+attributes, hierarchies, member identities and native FULL/PARTIAL authorization
+across grains and aliases. Native characterization must establish supported
+projection, recursive security and lower-grain query behavior before dependent
+implementation. No invented allocation, silently removed hierarchy, client-side
+aggregation or unrestricted permission fallback is permitted. Stable security
+references are validated, relevant binding changes reported, and potentially
+security-relevant structural changes conservatively advance security versions.
+Stored models require compatibility preflight before revised runtime activation.
+
+#### Members, queries and XMLA authoring
+
+Member browsing and role selection reuse standard XMLA discovery semantics and
+native MDX through shared secured Java services. Retrieval must be bounded before
+excessive materialization, with explicit incomplete results and authorization/
+version-aware in-memory caching. Local member search covers loaded members only;
+server-wide member search indexing is deferred. Raw table preview is separately
+authorized and bounded. Safe schema discovery starts with PostgreSQL; broader
+provider discovery and reliable whole-schema search are Phase 7 work.
+
+REST exposes typed, complete bounded CellSets aligned with XMLA axes, tuples,
+ordinals, precision, formatting, errors and empty cells. Numeric zero remains
+distinct from empty. Studio renders native results and generates MDX without
+evaluating or aggregating data itself; cancellation uses native execution control.
+
+The XMLA Editor uses supported standard Discover and DDL vocabulary, shared
+parsing/serialization and a clean local database workspace. Ordered supported
+DDL can prepare a temporary candidate for validation and selected atomic
+publication; no general XMLA Batch or Process is introduced. Database export
+downloads the published supported definition as standard ASSL/XMLA Create,
+excluding secrets and internal backing objects. Export is a portable model
+definition requiring explicit credential/identity setup, not a complete backup.
+Semantic and security round-trip equivalence remains an acceptance requirement.
 
 ### Localization and translation boundaries
 
@@ -170,8 +256,10 @@ model, data, security and session context, extended for Phase 23 member captions
 
 ### Runtime optimization versus product model history
 
-Phase 6 improves compiled schemas, selective invalidation, independent
+Phase 6 improves compiled schemas, native member retrieval, security-aware cache
+management, generation lifecycle, selective invalidation, independent
 authorization refresh, diagnostics, multi-node coherence and secret lifecycle.
+Security correctness is required in Phase 4, not deferred to these optimizations.
 It does not introduce PostgreSQL persistence anew or implement product history.
 
 Phase 22 adds immutable published definition history, author/change metadata,
@@ -181,7 +269,9 @@ serialization, environment-specific deployment configuration, branches, commits,
 import/export, synchronization and conflicts. PostgreSQL remains authoritative;
 Git cannot bypass publication or authorization. Existing runtime counters are
 not immutable history, and physical warehouse/processed data versioning is out
-of scope. Browser drafts, runtime generations and published history are distinct.
+of scope. Editing presence and collaborative authoring alongside CI workflows
+are Phase 22 evaluation candidates, not unconditional implementation commitments.
+Browser drafts, runtime generations and published history are distinct.
 
 ### ROLAP, MOLAP and processing
 
@@ -194,6 +284,13 @@ Cubitus owns semantics, authorization and orchestration. Providers own physical
 storage, execution, partitioning and native materialization where practical.
 Phase 12 defines contracts, Phases 13–15 implement providers, and Phase 16 adds
 XMLA processing/dependency orchestration. None is claimed as current capability.
+Phase 12 also investigates Lucene or equivalent provider-aware dimension-member
+indexing with native authorization and version freshness; Phase 16 integrates
+applicable index lifecycle with dimension processing subject to that design.
+Phase 23 extends locale-aware member search and translated caption indexing.
+
+Phase 11 includes standard XMLA BeginRange/EndRange compatibility and evaluation
+of REST equivalents, without promising reduced native execution costs.
 
 ### SSAS migration and validation
 
@@ -205,6 +302,9 @@ metadata and security services, report unsupported features explicitly and
 rebuild processed data through Cubitus; universal compatibility is not promised.
 
 Phase 17 adds the graphical wizard/report/mapping/processing integration.
+It also adds the multilingual User Manual and Help Center, context-sensitive
+help, documentation search and expanded .NET, Java, Python and XMLA DDL/Discover
+developer guides, alongside full application localization and RTL.
 Phase 21 compares ROLAP/MOLAP semantics including locale-aware model translations
 and applicable migrated models. Phases 22 and 23 add their own lifecycle,
 translation, security and compatibility gates; Phase 23 extends migration import

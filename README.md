@@ -6,8 +6,10 @@ MDX and relational OLAP engine with containerized deployment, authenticated XMLA
 access, and PostgreSQL-backed managed analytical models.
 
 The project is under active development. Phases 0 through 3 are complete;
-Phase 4, **Cubitus OLAP Studio & REST API**, is in product UI/UX design, not
-implementation. Planned features below are not available in the current server.
+Phase 4, **Cubitus OLAP Studio & REST API**, has an approved architecture and
+Studio design as of December 13, 2026; production implementation has not started.
+The Phase 0–3 foundation has historical local acceptance evidence. The Phase 4
+targets below are not available in the current server or verified by that evidence.
 
 ## Available today
 
@@ -115,8 +117,13 @@ development HTTP publication directly to untrusted networks.
 The [public roadmap](docs/roadmap.md) lists all phases, dependencies, tracking
 issues, and milestones. Approved future work includes:
 
-- Phase 4: a Java-native REST API and React/TypeScript OLAP Studio behind
-  standard Nginx, reusing the XMLA services and security boundaries.
+- Phase 4: Jersey REST in the existing Java 17/Tomcat WAR and a responsive
+  React/TypeScript Studio behind standard Nginx, sharing XMLA services and native
+  authorization. Approved targets include directed DSV relationships, basic
+  native parent-child dimensions, mixed-granularity Measure Groups, recoverable
+  browser-local drafts, selected atomic publication, managed/external Keycloak
+  deployment profiles, typed CellSets, XMLA editing/export, OpenAPI and Swagger UI
+  with initial developer documentation. Native compatibility remains to be proven.
 - Phase 5: semantic model translations; Phase 23 separately adds data-driven
   member captions and localized member sorting.
 - Phases 6–11: metadata runtime/cache management, generic JDBC ROLAP, Redis

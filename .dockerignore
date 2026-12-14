@@ -2,6 +2,9 @@
 .vscode/
 .agents/
 .codex/
+codex-handoff/
+Codex-handoff/
+docs/architecture/Cubitus-Master-Architecture-and-Development-Plan.md
 **/target/
 **/src/generated/
 workbench/

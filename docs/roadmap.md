@@ -1,8 +1,9 @@
 # Cubitus roadmap
 
-This is the approved product roadmap as reconciled on 2026-12-06. Phases 0
-through 3 are complete. Phase 4 is **In Progress in product UI/UX design only**;
-its REST, Nginx, and Studio implementation has not started. All later phases are
+This is the approved product roadmap as reconciled to the December 13, 2026
+architecture. Phases 0 through 3 are complete. Phase 4 is **In Progress —
+architecture approved, pre-implementation**; its REST, Nginx, Studio and managed
+semantic extensions have not been implemented. All later phases are
 planned (tracker status **Todo**). Status and tracking identifiers below reflect
 the user-confirmed GitHub reconciliation, not a new verification run.
 
@@ -20,7 +21,7 @@ independent provider implementations to run serially.
 | 1 | Containerization | Completed | [#3](https://github.com/aaliakbarian/Cubitus/issues/3) | [#2](https://github.com/aaliakbarian/Cubitus/milestone/2) |
 | 2 | Security Foundation | Completed | [#4](https://github.com/aaliakbarian/Cubitus/issues/4) | [#3](https://github.com/aaliakbarian/Cubitus/milestone/3) |
 | 3 | XMLA DDL & Metadata Foundation | Completed | [#5](https://github.com/aaliakbarian/Cubitus/issues/5) | [#4](https://github.com/aaliakbarian/Cubitus/milestone/4) |
-| 4 | Cubitus OLAP Studio & REST API | In Progress — UI/UX design | [#6](https://github.com/aaliakbarian/Cubitus/issues/6) | [#5](https://github.com/aaliakbarian/Cubitus/milestone/5) |
+| 4 | Cubitus OLAP Studio & REST API | In Progress — architecture approved, pre-implementation | [#6](https://github.com/aaliakbarian/Cubitus/issues/6) | [#5](https://github.com/aaliakbarian/Cubitus/milestone/5) |
 | 5 | OLAP Model Translations | Planned | [#7](https://github.com/aaliakbarian/Cubitus/issues/7) | [#6](https://github.com/aaliakbarian/Cubitus/milestone/6) |
 | 6 | Metadata Runtime & Cache Management | Planned | [#8](https://github.com/aaliakbarian/Cubitus/issues/8) | [#7](https://github.com/aaliakbarian/Cubitus/milestone/7) |
 | 7 | Generic JDBC ROLAP | Planned | [#9](https://github.com/aaliakbarian/Cubitus/issues/9) | [#8](https://github.com/aaliakbarian/Cubitus/milestone/8) |
@@ -79,22 +80,33 @@ compatibility; processing and full SSAS compatibility are not included.
 
 ### Phase 4 — Cubitus OLAP Studio & REST API
 
-Absorbs the former initial-Studio scope. Use standard Nginx, not OpenResty/Lua,
-and Java-native REST in the existing server. XMLA and REST share authentication,
-authorization, metadata, validation, publication, and secured query services.
-Deliver UI-driven vertical slices on the Phase 3 foundation.
+Architecture and Studio design are approved; production implementation has not
+started. Deliver integrated UI-driven slices on Phase 3 shared services: standard
+Nginx, Jersey REST in the existing Java 17/Tomcat WAR, managed/external Keycloak
+deployment profiles, OpenAPI, Swagger UI and initial developer documentation.
+REST and XMLA share authentication, native authorization, metadata, validation,
+publication and query services.
 
-Frontend direction is React, TypeScript, Vite, MUI, React Flow for DSV, Monaco,
-and internationalization from the beginning. Browser-local SQLite holds temporary
-design drafts only, never credentials/tokens; PostgreSQL remains authoritative.
-Provide individual-object save and atomic Save All for one database, with
-optimistic concurrency and dependency-aware validation.
+React, TypeScript, Vite, MUI, React Flow, Monaco, internationalization and
+URL-driven React Router support responsive desktop, tablet and mobile authoring.
+Use one active designer, Explorer, contextual panels, tab-free cards and dedicated
+browser/editor/wizard pages. DSV Tree/Diagram support search and relationship
+authoring with non-drag alternatives.
 
-Preserve the single-page workspace, one active designer, left Explorer,
-contextual actions, temporary right panel, and internal designer tabs. DSV has
-Diagram and Tree views with search in both; Diagram supports column drag-and-drop
-relationships and Tree offers explicit Add Relationship. Detailed Dimension
-Designer UI/UX is the next pending product-design task, not specified here.
+SQLite WASM holds recoverable non-secret local drafts; PostgreSQL remains
+authoritative. Unified Pending Changes reviews selected net changes and required
+dependencies, then validates and atomically publishes one database with optimistic
+revision checks, durable outcome recovery and precise remaining-draft
+reconciliation. No credentials/tokens in drafts and no automatic merging.
+
+Add directed DSV relationships and exact consumer-specific binding, basic native
+parent-child dimensions and mixed-granularity Measure Groups. Preserve canonical
+public identities, native OLAP/authorization and hidden backing cubes; native
+compatibility and upgrade preflight are acceptance gates. Include bounded native
+member browsing, typed complete bounded CellSets, shared MDX execution, the
+standard XMLA Editor and published database export. Security correctness,
+responsive workflows, persistence/recovery, round-trip equivalence and applicable
+earlier-phase regressions are mandatory; approval is not verification.
 
 ### Phase 5 — OLAP Model Translations
 
@@ -113,6 +125,9 @@ version-aware consistency, warm-up, diagnostics, multi-node coherence,
 notifications, and credential lifecycle/SecretStore seams. Integrate the Phase 5
 locale context where relevant. PostgreSQL persistence already exists. Runtime
 revisions, publication and invalidation are not Phase 22 product model history.
+Optimize native member retrieval and security-aware caching, generation lifecycle,
+selective invalidation and coherence. Phase 4 security correctness remains
+mandatory before these performance improvements.
 
 ### Phase 7 — Generic JDBC ROLAP
 
@@ -120,6 +135,9 @@ Broaden JDBC source support, dialect/capability handling and source policy on
 the Phase 3 model/runtime foundation. Retain one executable ROLAP source per
 managed database; do not imply federation. Reconsider named queries/calculations
 only with explicit dialect, safe-expression and least-privilege policies.
+Add provider capabilities for safe schema discovery, reliable whole-schema search
+and bounded retrieval, extending the initial Phase 4 PostgreSQL support. There
+is no cross-source ROLAP federation.
 
 ### Phase 8 — Redis Distributed Cache
 
@@ -135,15 +153,19 @@ management services and Phase 7 JDBC capabilities, preserving shared permissions
 
 ### Phase 10 — Account Dimension
 
-Extend the existing dimension/member model for Account semantics, unary
-operators and custom rollups. Build on managed metadata and ROLAP execution;
-keep behavior compatible with later MOLAP without a separate member engine.
+Build advanced Account semantics, unary operators and custom rollups on Phase 4
+basic parent-child support, managed metadata and ROLAP execution. Evaluate managed
+closure tables for recursive aggregation correctness and performance. Preserve
+later MOLAP compatibility without a separate member engine; evaluation is not
+a commitment to a specific closure implementation.
 
 ### Phase 11 — MDX Compatibility Extensions
 
 Add explicitly selected MDX compatibility features and regression coverage on
 the existing engine, including SCOPE/THIS and applicable compatibility wrappers.
 Integrate Account semantics where relevant; do not promise complete SSAS MDX.
+Include standard XMLA BeginRange/EndRange compatibility. Evaluate REST equivalents
+without assuming that range retrieval reduces native execution costs.
 
 ### Phase 12 — MOLAP Provider SPI
 
@@ -151,6 +173,9 @@ Define provider capabilities, independently processable Dimension/MeasureGroup
 contracts, source bindings, storage/version dependencies, partitions and
 aggregation/processing interfaces. Build on stable managed semantics and
 authorization. Providers own physical execution; Cubitus owns orchestration.
+Investigate Lucene or equivalent provider-aware dimension-member indexing while
+preserving native authorization and model/data/security version freshness. This
+is an investigation, not a Phase 4 search-engine dependency.
 
 ### Phase 13 — StarRocks Provider
 
@@ -176,6 +201,8 @@ Add supported processing commands, permission checks, dependency-aware impact
 planning, jobs, cancellation and provider orchestration. Depends on Phase 12
 and applicable providers. Multi-source ingestion is processing into provider
 storage, not query-time JDBC federation.
+Integrate applicable member-index lifecycle with dimension processing, subject to
+the Phase 12 indexing design.
 
 ### Phase 16.5 — SSAS Migration & Compatibility
 
@@ -198,6 +225,9 @@ partitions, Account and security management using the corresponding services.
 Add complete application localization and RTL on the Phase 4 i18n foundation.
 Deliver the Phase 16.5 graphical migration wizard, compatibility report, mapping
 controls and processing integration, without duplicating migration services.
+Add a multilingual User Manual and Help Center, context-sensitive help and
+documentation search. Expand the Phase 4 developer documentation with .NET, Java,
+Python and XMLA DDL/Discover examples.
 
 ### Phase 18 — External / Hybrid Security
 
@@ -236,6 +266,9 @@ Depends on the managed publication/security and API/Studio foundations.
 PostgreSQL remains authoritative; Git cannot bypass authorization or publication.
 Existing runtime counters are not this history. Physical warehouse data and
 processed-storage versioning are excluded.
+Evaluate editing presence and collaborative authoring alongside model versioning,
+source control and CI workflows. These are evaluation candidates, not
+unconditional collaborative-editing commitments.
 
 ### Phase 23 — Data-Driven Member Translations
 
@@ -245,6 +278,8 @@ keys and authorization. Integrate XMLA/ASSL, MDX, REST, Studio authoring/browsin
 locale-aware caches, ROLAP/MOLAP parity, processing dependencies, SSAS migration
 and Phase 22 model lifecycle/source control. Depends on the relevant earlier
 contracts and includes dedicated compatibility, security and regression gates.
+Include locale-aware member search and translated caption indexing as applicable,
+preserving authorization, stable keys and version freshness.
 
 ## Boundaries
 
