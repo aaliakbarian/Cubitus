@@ -7,7 +7,8 @@ access, and PostgreSQL-backed managed analytical models.
 
 The project is under active development. Phases 0 through 3 are complete;
 Phase 4, **Cubitus OLAP Studio & REST API**, has an approved architecture and
-Studio design as of December 13, 2026; production implementation has not started.
+Studio design, with subsequent feasibility and scope refinements; production
+implementation has not started.
 The Phase 0–3 foundation has historical local acceptance evidence. The Phase 4
 targets below are not available in the current server or verified by that evidence.
 
@@ -119,18 +120,27 @@ issues, and milestones. Approved future work includes:
 
 - Phase 4: Jersey REST in the existing Java 17/Tomcat WAR and a responsive
   React/TypeScript Studio behind standard Nginx, sharing XMLA services and native
-  authorization. Approved targets include directed DSV relationships, basic
-  native parent-child dimensions, mixed-granularity Measure Groups, recoverable
+  authorization. Approved targets include directed DSV relationships,
+  mixed-granularity Measure Groups, recoverable
   browser-local drafts, selected atomic publication, managed/external Keycloak
   deployment profiles, typed CellSets, XMLA editing/export, OpenAPI and Swagger UI
-  with initial developer documentation. Native compatibility remains to be proven.
+  with initial developer documentation. Isolated native feasibility is not
+  production acceptance. Parent-child authoring and metadata design are retained,
+  while managed execution remains deferred until all correctness, authorization
+  and recursive-data-safety gates are satisfied. Shared native member browsing
+  includes separately authorized standalone dimensions and public cube usages,
+  with explicit completeness and the approved configurable collection limit.
+  Correctness of all six existing stored aggregators remains a Phase 4 requirement;
+  isolated stored-Sum evidence does not establish general aggregation support.
 - Phase 5: semantic model translations; Phase 23 separately adds data-driven
   member captions and localized member sorting.
 - Phases 6–11: metadata runtime/cache management, generic JDBC ROLAP, Redis
-  caching, ROLAP management, Account dimensions, and selected MDX extensions.
+  caching, ROLAP management, Account dimensions, general semiadditive measure
+  aggregation in Phase 10, and selected MDX/XMLA extensions.
 - Phases 12–16: a MOLAP provider SPI, StarRocks/ClickHouse/Citus providers, and
   XMLA processing.
-- Phase 16.5: bounded SSAS model migration services; Phase 17 adds their Studio
+- Phase 16.5: bounded SSAS model migration services and repeatable
+  Multidimensional compatibility comparisons; Phase 17 adds their Studio
   wizard, administration/processing UI, full application localization, and RTL.
 - Phases 18–21: external/hybrid security, distributed processing, optimization,
   and ROLAP/MOLAP semantic equivalence validation.

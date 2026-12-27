@@ -1,7 +1,7 @@
 # Cubitus roadmap
 
-This is the approved product roadmap as reconciled to the December 13, 2026
-architecture. Phases 0 through 3 are complete. Phase 4 is **In Progress —
+This roadmap includes the approved Phase 4 feasibility and aggregation scope
+refinements. Phases 0 through 3 are complete. Phase 4 is **In Progress —
 architecture approved, pre-implementation**; its REST, Nginx, Studio and managed
 semantic extensions have not been implemented. All later phases are
 planned (tracker status **Todo**). Status and tracking identifiers below reflect
@@ -99,14 +99,26 @@ dependencies, then validates and atomically publishes one database with optimist
 revision checks, durable outcome recovery and precise remaining-draft
 reconciliation. No credentials/tokens in drafts and no automatic merging.
 
-Add directed DSV relationships and exact consumer-specific binding, basic native
-parent-child dimensions and mixed-granularity Measure Groups. Preserve canonical
+Add directed DSV relationships, exact consumer-specific binding and
+mixed-granularity Measure Groups. Retain parent-child authoring and metadata
+design, with managed execution deferred until all required correctness,
+authorization, recursive-data-safety and integration gates are satisfied. Preserve canonical
 public identities, native OLAP/authorization and hidden backing cubes; native
 compatibility and upgrade preflight are acceptance gates. Include bounded native
 member browsing, typed complete bounded CellSets, shared MDX execution, the
 standard XMLA Editor and published database export. Security correctness,
 responsive workflows, persistence/recovery, round-trip equivalence and applicable
-earlier-phase regressions are mandatory; approval is not verification.
+earlier-phase regressions are mandatory; approval is not verification. Stored
+aggregation has one exact fact-population contract across hierarchy types,
+separate from explicit MDX set operations. Bounded native feasibility is not
+general operator or production acceptance. Correctness remains required for Sum,
+Count, Min, Max, Average and DistinctCount in supported Phase 4 configurations.
+The approved `mondrian.memberBrowser.maxMembers=10000` property awaits
+registration and deployment wiring; custom-role bounded retrieval is a required
+acceptance gate. Derived standalone dimension browsing
+and public cube browsing share native retrieval but retain distinct authorized
+contexts, configurable collection limits and explicit completeness; standard
+XMLA discovery is not silently truncated to the browser collection limit.
 
 ### Phase 5 — OLAP Model Translations
 
@@ -153,17 +165,25 @@ management services and Phase 7 JDBC capabilities, preserving shared permissions
 
 ### Phase 10 — Account Dimension
 
-Build advanced Account semantics, unary operators and custom rollups on Phase 4
-basic parent-child support, managed metadata and ROLAP execution. Evaluate managed
-closure tables for recursive aggregation correctness and performance. Preserve
-later MOLAP compatibility without a separate member engine; evaluation is not
-a commitment to a specific closure implementation.
+Build advanced Account semantics, unary operators and custom rollups on managed
+metadata and ROLAP execution, resolving recursive prerequisites before dependent
+Account functionality. Evaluate managed closure tables for recursive correctness
+and performance without committing to a particular implementation.
+
+Add general FirstChild, LastChild, FirstNonEmpty, LastNonEmpty, AverageOfChildren
+and None aggregation capabilities usable by ordinary measures independently of
+Account dimensions. ByAccount reuses common capabilities with account-dependent
+semantics. Define time-axis applicability, multiple role-playing Time dimensions,
+ordering, empty versus zero and cross-dimensional aggregation during design.
+Preserve future MOLAP compatibility without a separate financial aggregation
+engine. These new semiadditive features are outside Phase 4 implementation scope.
 
 ### Phase 11 — MDX Compatibility Extensions
 
 Add explicitly selected MDX compatibility features and regression coverage on
 the existing engine, including SCOPE/THIS and applicable compatibility wrappers.
-Integrate Account semantics where relevant; do not promise complete SSAS MDX.
+Integrate Account semantics where relevant; retain broader documented function,
+calculation and XMLA compatibility without promising complete SSAS MDX.
 Include standard XMLA BeginRange/EndRange compatibility. Evaluate REST equivalents
 without assuming that range retrieval reduces native execution costs.
 
@@ -173,6 +193,9 @@ Define provider capabilities, independently processable Dimension/MeasureGroup
 contracts, source bindings, storage/version dependencies, partitions and
 aggregation/processing interfaces. Build on stable managed semantics and
 authorization. Providers own physical execution; Cubitus owns orchestration.
+Preserve provider-independent member discovery and aggregation contracts.
+Evaluate exact state representations for Average, DistinctCount and semiadditive
+behavior without prescribing an unverified storage implementation.
 Investigate Lucene or equivalent provider-aware dimension-member indexing while
 preserving native authorization and model/data/security version freshness. This
 is an investigation, not a Phase 4 search-engine dependency.
@@ -217,6 +240,13 @@ Report unsupported features without silent semantic/security loss. Do not
 promise universal SSAS compatibility or transfer processed SSAS storage: rebuild
 processed data through Cubitus processing. The graphical wizard is Phase 17;
 data-driven member translation import is extended in Phase 23.
+
+Establish a future SSAS Multidimensional reference laboratory and repeatable
+differential suite covering MOLAP and applicable ROLAP, mixed-grain and compound
+slicers, aggregation operators, dimension permissions, parent-child and Account
+semantics, MDX, XMLA and ASSL. No laboratory provisioning is part of Phase 4.
+Documented correctness requirements for supported combinations remain mandatory
+before admission; deferred exact runtime comparisons are not a waiver.
 
 ### Phase 17 — Cubitus Administration & Processing UI
 

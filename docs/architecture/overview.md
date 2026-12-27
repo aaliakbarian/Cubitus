@@ -2,7 +2,7 @@
 
 This public overview separates the implemented Phase 0–3 foundation from the
 approved target architecture. Phase 4 architecture and Studio design were
-approved on December 13, 2026; production implementation has not started.
+approved with subsequent scope refinements; production implementation has not started.
 The REST API, Nginx gateway, browser Studio and managed semantic extensions below
 are targets requiring implementation and verification. See the
 [roadmap](../roadmap.md) for exact phase titles and tracking links.
@@ -198,11 +198,15 @@ bindings. It rejects directed cycles, ambiguity and unsupported join shapes.
 Logical key declarations do not prove physical warehouse integrity. Structural
 publication remains independent of warehouse connectivity.
 
-Basic parent-child dimensions use standard explicit Key/Parent attributes and
-a distinct recursive self-reference excluded from ordinary join traversal.
-The initial subset uses explicit supported root behavior and hidden data members,
-subject to native equivalence tests; non-leaf own facts must still contribute.
-Advanced Account semantics and managed closure-table evaluation remain Phase 10.
+Parent-child authoring and metadata design retain standard explicit Key/Parent
+attributes and a distinct recursive self-reference outside ordinary join traversal.
+Valid-data native feasibility does not authorize managed execution: activation
+remains deferred until compiler, persistence, lifecycle, scale, deployed transport,
+authorization and recursive-data-safety acceptance are complete. Root-policy and
+data-member presentation mapping require verification; non-leaf own facts must
+remain in supported aggregates. Recursive Average and DistinctCount are not
+admitted until corrected. Advanced Account semantics and managed closure-table
+evaluation remain Phase 10.
 
 Mixed-granularity Measure Groups bind each fact foreign key to the selected
 dimension attribute's relation/key. Public Cube to VirtualCube and Measure Group
@@ -216,12 +220,40 @@ references are validated, relevant binding changes reported, and potentially
 security-relevant structural changes conservatively advance security versions.
 Stored models require compatibility preflight before revised runtime activation.
 
+#### Common aggregation correctness
+
+Stored Sum, Count, Min, Max, Average and DistinctCount are defined over the
+applicable qualifying fact population, independently of hierarchy type and
+provider. Average requires corresponding sum/count information or equivalent
+exact evaluation using the corresponding non-null count; DistinctCount requires exact population-level evaluation or
+an equivalent exact state. Scalar rollup is valid only when mathematically
+equivalent, and overlapping populations must not be double counted. Preserve
+measure-specific null handling, zero versus empty, native context and permissions.
+Explicit MDX set functions remain distinct from stored-measure aggregation;
+native Average is not SSAS AverageOfChildren. Supported mixed-grain and
+compound-slicer combinations require operator-specific acceptance. This does
+not introduce an independent aggregation engine or change legacy capabilities.
+All six existing stored aggregation functions retain Phase 4 correctness
+requirements. Known defects are not automatically deferred to the future SSAS
+reference laboratory; a substantial obstacle requires an explicit scope decision.
+
 #### Members, queries and XMLA authoring
 
 Member browsing and role selection reuse standard XMLA discovery semantics and
 native MDX through shared secured Java services. Retrieval must be bounded before
 excessive materialization, with explicit incomplete results and authorization/
-version-aware in-memory caching. Local member search covers loaded members only;
+version-aware in-memory caching. Published complete standalone dimensions use
+derived native browsing contexts, separately authorized from public cube usages;
+these are not persisted synthetic business cubes. Standard CUBE_SOURCE semantics
+distinguish ordinary and dimension discovery. Standard XMLA rowsets remain
+complete-or-error, while bounded Studio collections report incompleteness.
+The approved server property `mondrian.memberBrowser.maxMembers=10000` controls
+retained non-All browser members, with All separate and an additional completeness
+witness within the resource budget. Property registration and deployment wiring
+remain unimplemented. Custom-role bounded retrieval and broader hierarchy
+coverage remain Phase 4 acceptance requirements; unsupported configurations
+require explicit diagnostics without unbounded or administrative fallback.
+Local member search covers loaded members only;
 server-wide member search indexing is deferred. Raw table preview is separately
 authorized and bounded. Safe schema discovery starts with PostgreSQL; broader
 provider discovery and reliable whole-schema search are Phase 7 work.
@@ -316,3 +348,13 @@ Phase 18 may add external/hybrid authorization mapping. It must not expand
 native access or change additive union across native roles. LDAP/AD federation
 currently remains identity-provider-owned. No future SPI or gateway is an
 authorization bypass.
+
+### Later aggregation and reference compatibility
+
+Phase 10 adds general semiadditive capabilities usable by ordinary measures,
+with ByAccount reusing the common mechanisms. Phase 12 evaluates exact provider
+aggregation states without prescribing an unverified storage design. Phase 16.5
+extends migration compatibility with repeatable SSAS Multidimensional reference
+tests for aggregation, mixed grain, permissions, parent-child/Account, MDX, XMLA
+and ASSL. Exact runtime comparison is future work, not a claim of current parity
+or a waiver for known correctness defects in supported managed combinations.
